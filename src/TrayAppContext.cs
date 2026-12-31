@@ -25,6 +25,7 @@ namespace ShakeCursor
         private readonly DoubleTapDetector _doubleTapDetector;
         private readonly AnimationStateMachine _animation;
         private readonly SystemCursorHider _cursorHider;
+        private readonly SpotlightWindow _spotlight;
         private readonly OverlayWindow _overlay;
         private readonly ClickRippleWindow _clickRipple;
         private readonly InputMonitorWindow _inputMonitor;
@@ -82,7 +83,6 @@ namespace ShakeCursor
             _settingsPath = AppSettings.GetDefaultSettingsPath();
             _exePath = Assembly.GetExecutingAssembly().Location;
             _ownProcessId = NativeMethods.GetCurrentProcessId();
-            _theme = ThemePalette.CreateCurrent();
 
             _uiInvoker = new Control();
             IntPtr dummy = _uiInvoker.Handle;
@@ -93,6 +93,7 @@ namespace ShakeCursor
 
             _settings = AppSettings.Load(_settingsPath);
             Localizer.SetLanguage(_settings.Language);
+            _theme = ThemePalette.Create(_settings.ThemeMode);
 
             if (_settings.AutoStart != AppSettings.IsAutoStartEnabled())
             {
@@ -104,6 +105,7 @@ namespace ShakeCursor
             _animation = new AnimationStateMachine();
             _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
             _cursorHider = new SystemCursorHider();
+            _spotlight = new SpotlightWindow();
             _overlay = new OverlayWindow();
             _clickRipple = new ClickRippleWindow();
             _inputMonitor = new InputMonitorWindow();
@@ -112,12 +114,14 @@ namespace ShakeCursor
             _inputMonitor.MouseClickDetected += OnMouseClickDetected;
             _inputMonitor.KeyEventReceived += OnKeyEventReceived;
             _inputMonitor.MonitorTeleportRequested += OnMonitorTeleportRequested;
+            _inputMonitor.TogglePauseHotkeyRequested += TogglePaused;
             _inputMonitor.ShowSettingsRequested += ShowSettingsWindow;
             _inputMonitor.SessionEnding += OnSessionEnding;
 
             _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
             _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
             _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
+            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys);
 
             _activeIcon = CursorRenderer.CreateTrayIcon(false);
             _pausedIcon = CursorRenderer.CreateTrayIcon(true);
@@ -324,6 +328,7 @@ namespace ShakeCursor
             MarshalToUi(delegate
             {
                 StopAnimationImmediately();
+                _spotlight.ResetCache();
                 _overlay.ResetCache();
                 _cursorHider.ForceRestore();
             });
@@ -338,17 +343,37 @@ namespace ShakeCursor
                     return;
                 }
 
-                bool systemIsDark = ThemePalette.IsSystemDarkTheme();
-
-                if (systemIsDark != _theme.IsDark)
+                ThemePalette next = ThemePalette.Create(_settings.ThemeMode);
+                if (next.IsDark != _theme.IsDark)
                 {
-                    _theme = ThemePalette.CreateCurrent();
-                    _menuRenderer = new ThemedMenuRenderer(_theme);
-                    _trayMenu.Renderer = _menuRenderer;
-                    _menuHeaderControl.UpdateTheme(_theme);
-                    RecreateSettingsFormIfOpen();
+                    ApplyThemePalette(next);
                 }
             });
+        }
+
+        private void ApplyThemePalette(ThemePalette next)
+        {
+            _theme = next;
+            _menuRenderer = new ThemedMenuRenderer(_theme);
+            _trayMenu.Renderer = _menuRenderer;
+            _menuHeaderControl.UpdateTheme(_theme);
+            RecreateSettingsFormIfOpen();
+        }
+
+        private void OnThemeSwitchRequested(string newThemeMode)
+        {
+            _settings.ThemeMode = ThemePalette.NormalizeThemeMode(newThemeMode);
+            AppSettings.Save(_settings, _settingsPath);
+
+            ThemePalette next = ThemePalette.Create(_settings.ThemeMode);
+            if (next.IsDark != _theme.IsDark)
+            {
+                ApplyThemePalette(next);
+            }
+            else if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
         }
 
         private void RecreateSettingsFormIfOpen()
@@ -360,14 +385,19 @@ namespace ShakeCursor
 
             bool wasVisible = _settingsForm.Visible;
             Point oldLocation = _settingsForm.Location;
+            string activeTab = _settingsForm.ActiveTabKey;
             DetachAndDisposeSettingsForm();
 
             if (wasVisible)
             {
-                CreateSettingsForm();
+                CreateSettingsForm(activeTab);
                 _settingsForm.StartPosition = FormStartPosition.Manual;
                 _settingsForm.Location = oldLocation;
                 _settingsForm.Show();
+                if (!string.IsNullOrEmpty(_availableUpdateVersion))
+                {
+                    _settingsForm.ShowUpdateBanner(_availableUpdateVersion, _availableUpdateUrl);
+                }
             }
         }
 
@@ -382,6 +412,7 @@ namespace ShakeCursor
             _settingsForm.PreviewRequested -= OnPreviewRequested;
             _settingsForm.TogglePauseRequested -= TogglePaused;
             _settingsForm.LanguageSwitchRequested -= OnLanguageSwitchRequested;
+            _settingsForm.ThemeSwitchRequested -= OnThemeSwitchRequested;
             _settingsForm.ResetRequested -= OnResetRequested;
             _settingsForm.ImportRequested -= OnImportRequested;
             _settingsForm.ExitRequested -= ExitApplication;
@@ -637,6 +668,16 @@ namespace ShakeCursor
                 initialScale = 1.05;
             }
 
+            if (_settings.SpotlightOnLocate)
+            {
+                _spotlight.RenderFrame(
+                    cursorX,
+                    cursorY,
+                    _smoothedDpiScale,
+                    AnimationStateMachine.ComputeSpotlightOpacity(initialScale, _settings.MaxScale),
+                    initialScale);
+            }
+
             _overlay.RenderFrame(
                 cursorX,
                 cursorY,
@@ -791,6 +832,21 @@ namespace ShakeCursor
                     _smoothedDpiScale = rawDpiScale;
                 }
 
+                bool raiseOverlay = false;
+                if (_settings.SpotlightOnLocate)
+                {
+                    raiseOverlay = _spotlight.RenderFrame(
+                        pt.X,
+                        pt.Y,
+                        _smoothedDpiScale,
+                        AnimationStateMachine.ComputeSpotlightOpacity(scale, _settings.MaxScale),
+                        scale);
+                }
+                else if (_spotlight.IsSpotlightVisible)
+                {
+                    _spotlight.HideSpotlight();
+                }
+
                 _overlay.RenderFrame(
                     pt.X,
                     pt.Y,
@@ -803,6 +859,11 @@ namespace ShakeCursor
                     _settings.ShowLocateRing,
                     _animation.PulseProgress,
                     ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
+
+                if (raiseOverlay)
+                {
+                    _overlay.ShowNoActivate();
+                }
             }
         }
 
@@ -812,6 +873,7 @@ namespace ShakeCursor
             _animation.CancelImmediately();
 
             _cursorHider.Show();
+            _spotlight.HideSpotlight();
             _overlay.HideOverlay();
             DisposeActiveCapturedCursor();
             _detector.Reset();
@@ -971,7 +1033,7 @@ namespace ShakeCursor
         private void OnStartupUpdateTick(object sender, EventArgs e)
         {
             _startupUpdateTimer.Stop();
-            const string currentVersion = "1.6.0.0";
+            string currentVersion = AppVersion.Full;
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -1005,7 +1067,7 @@ namespace ShakeCursor
             }
 
             _checkingUpdates = true;
-            const string currentVersion = "1.6.0.0";
+            string currentVersion = AppVersion.Full;
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -1044,7 +1106,7 @@ namespace ShakeCursor
                     }
                     else
                     {
-                        MessageBox.Show(Localizer.F("update.latest", "1.6.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(Localizer.F("update.latest", AppVersion.Display), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 });
             });
@@ -1121,11 +1183,17 @@ namespace ShakeCursor
 
         private void CreateSettingsForm()
         {
-            _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId, _theme);
+            CreateSettingsForm("General");
+        }
+
+        private void CreateSettingsForm(string initialTabKey)
+        {
+            _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId, _theme, initialTabKey);
             _settingsForm.SettingsChanged += OnSettingsChanged;
             _settingsForm.PreviewRequested += OnPreviewRequested;
             _settingsForm.TogglePauseRequested += TogglePaused;
             _settingsForm.LanguageSwitchRequested += OnLanguageSwitchRequested;
+            _settingsForm.ThemeSwitchRequested += OnThemeSwitchRequested;
             _settingsForm.ResetRequested += OnResetRequested;
             _settingsForm.ImportRequested += OnImportRequested;
             _settingsForm.ExitRequested += ExitApplication;
@@ -1134,10 +1202,11 @@ namespace ShakeCursor
         private void OnResetRequested()
         {
             string prevLang = Localizer.ActiveLanguage;
+            bool prevDark = _theme.IsDark;
             _timedPauseUntilUtc = null;
             _pauseResumeTimer.Stop();
             _settings.ResetToDefaults();
-            ApplyFullSettingsState(prevLang);
+            ApplyFullSettingsState(prevLang, prevDark);
         }
 
         private void OnImportRequested(AppSettings imported)
@@ -1148,6 +1217,7 @@ namespace ShakeCursor
             }
 
             string prevLang = Localizer.ActiveLanguage;
+            bool prevDark = _theme.IsDark;
             _timedPauseUntilUtc = null;
             _pauseResumeTimer.Stop();
 
@@ -1166,15 +1236,18 @@ namespace ShakeCursor
             _settings.ClickHighlight = imported.ClickHighlight;
             _settings.RingColorPreset = imported.RingColorPreset;
             _settings.ShowTrayIcon = imported.ShowTrayIcon;
+            _settings.ThemeMode = imported.ThemeMode;
+            _settings.SpotlightOnLocate = imported.SpotlightOnLocate;
+            _settings.QuickHotkeys = imported.QuickHotkeys;
             _settings.ExcludedProcesses = new List<string>(imported.ExcludedProcesses ?? new List<string>());
             _settings.AutoExcludedWhitelist = new List<string>(imported.AutoExcludedWhitelist ?? new List<string>());
             _settings.AutoAddedProcesses = new List<string>(imported.AutoAddedProcesses ?? new List<string>());
             _settings.Normalize();
 
-            ApplyFullSettingsState(prevLang);
+            ApplyFullSettingsState(prevLang, prevDark);
         }
 
-        private void ApplyFullSettingsState(string prevResolvedLanguage)
+        private void ApplyFullSettingsState(string prevResolvedLanguage, bool prevIsDark)
         {
             Localizer.SetLanguage(_settings.Language);
             AppSettings.Save(_settings, _settingsPath);
@@ -1182,20 +1255,35 @@ namespace ShakeCursor
             _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
             _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
             _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
+            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys);
             _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
 
             if (!_settings.Enabled || !_settings.ClickHighlight)
             {
                 _clickRipple.Cancel();
             }
+            if (!_settings.SpotlightOnLocate && _spotlight.IsSpotlightVisible)
+            {
+                _spotlight.HideSpotlight();
+            }
             if (!_settings.Enabled && _animation.IsActive)
             {
                 StopAnimationImmediately();
             }
 
+            ThemePalette nextTheme = ThemePalette.Create(_settings.ThemeMode);
+            bool themeChanged = nextTheme.IsDark != prevIsDark;
+            if (themeChanged)
+            {
+                _theme = nextTheme;
+                _menuRenderer = new ThemedMenuRenderer(_theme);
+                _trayMenu.Renderer = _menuRenderer;
+                _menuHeaderControl.UpdateTheme(_theme);
+            }
+
             UpdateTrayStatus();
 
-            if (!string.Equals(prevResolvedLanguage, Localizer.ActiveLanguage, StringComparison.OrdinalIgnoreCase))
+            if (themeChanged || !string.Equals(prevResolvedLanguage, Localizer.ActiveLanguage, StringComparison.OrdinalIgnoreCase))
             {
                 RecreateSettingsFormIfOpen();
             }
@@ -1251,6 +1339,11 @@ namespace ShakeCursor
                 _clickRipple.Cancel();
             }
             _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey);
+            _inputMonitor.SetQuickHotkeys(updated.QuickHotkeys);
+            if (!updated.SpotlightOnLocate && _spotlight.IsSpotlightVisible)
+            {
+                _spotlight.HideSpotlight();
+            }
             _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(updated.HoldDurationPreset));
             UpdateTrayStatus();
         }
@@ -1334,6 +1427,7 @@ namespace ShakeCursor
 
             _inputMonitor.Dispose();
             _clickRipple.Dispose();
+            _spotlight.Dispose();
             _overlay.Dispose();
             _cursorHider.Dispose();
             CustomCursorCapture.ClearCache();

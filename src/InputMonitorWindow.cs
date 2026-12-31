@@ -11,6 +11,8 @@ namespace ShakeCursor
         private const long MinSampleIntervalMs = 8;
         private const int HotkeyJumpLeftId = 1;
         private const int HotkeyJumpRightId = 2;
+        private const int HotkeyTogglePauseId = 3;
+        private const int HotkeyOpenSettingsId = 4;
 
         private readonly uint _showSettingsMessage;
         private readonly Stopwatch _clock;
@@ -19,6 +21,7 @@ namespace ShakeCursor
         private bool _keyboardRegistered;
         private bool _clickMonitoringEnabled;
         private bool _hotkeysRegistered;
+        private bool _quickHotkeysRegistered;
         private bool _disposed;
 
         private IntPtr _rawBuffer;
@@ -28,6 +31,7 @@ namespace ShakeCursor
         public event Action<int, int, bool, long> MouseClickDetected;
         public event Action<int, bool, long> KeyEventReceived;
         public event Action<int> MonitorTeleportRequested;
+        public event Action TogglePauseHotkeyRequested;
         public event Action ShowSettingsRequested;
         public event Action SessionEnding;
 
@@ -158,6 +162,53 @@ namespace ShakeCursor
             }
         }
 
+        public void SetQuickHotkeys(bool enabled)
+        {
+            if (_disposed || Handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (enabled == _quickHotkeysRegistered)
+            {
+                return;
+            }
+
+            if (enabled)
+            {
+                uint mods = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
+                bool okPause = NativeMethods.RegisterHotKey(Handle, HotkeyTogglePauseId, mods, NativeMethods.VK_P);
+                bool okSettings = NativeMethods.RegisterHotKey(Handle, HotkeyOpenSettingsId, mods, NativeMethods.VK_S);
+                _quickHotkeysRegistered = okPause || okSettings;
+            }
+            else
+            {
+                UnregisterQuickHotkeys();
+            }
+        }
+
+        private void UnregisterQuickHotkeys()
+        {
+            if (!_quickHotkeysRegistered)
+            {
+                return;
+            }
+
+            _quickHotkeysRegistered = false;
+            try
+            {
+                if (Handle != IntPtr.Zero)
+                {
+                    NativeMethods.UnregisterHotKey(Handle, HotkeyTogglePauseId);
+                    NativeMethods.UnregisterHotKey(Handle, HotkeyOpenSettingsId);
+                }
+            }
+            catch
+            {
+                // Ignore unregister failures on shutdown
+            }
+        }
+
         private void UnregisterMouseRawInput()
         {
             if (!_mouseRegistered)
@@ -268,16 +319,28 @@ namespace ShakeCursor
             else if (m.Msg == NativeMethods.WM_HOTKEY)
             {
                 int id = m.WParam.ToInt32();
-                Action<int> handler = MonitorTeleportRequested;
-                if (handler != null)
+                if (id == HotkeyJumpLeftId || id == HotkeyJumpRightId)
                 {
-                    if (id == HotkeyJumpLeftId)
+                    Action<int> handler = MonitorTeleportRequested;
+                    if (handler != null)
                     {
-                        handler(-1);
+                        handler(id == HotkeyJumpLeftId ? -1 : 1);
                     }
-                    else if (id == HotkeyJumpRightId)
+                }
+                else if (id == HotkeyTogglePauseId)
+                {
+                    Action pauseHandler = TogglePauseHotkeyRequested;
+                    if (pauseHandler != null)
                     {
-                        handler(1);
+                        pauseHandler();
+                    }
+                }
+                else if (id == HotkeyOpenSettingsId)
+                {
+                    Action settingsHandler = ShowSettingsRequested;
+                    if (settingsHandler != null)
+                    {
+                        settingsHandler();
                     }
                 }
             }
@@ -309,6 +372,7 @@ namespace ShakeCursor
             }
 
             _disposed = true;
+            UnregisterQuickHotkeys();
             UnregisterTeleportHotkeys();
             SetKeyboardMonitoring(false);
             UnregisterMouseRawInput();

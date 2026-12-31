@@ -227,6 +227,20 @@ namespace ShakeCursor
             }
         }
 
+        public static double ComputeSpotlightOpacity(double scale, double maxScale)
+        {
+            if (scale <= 1.001)
+            {
+                return 0.0;
+            }
+
+            double denom = Math.Max(0.35, (Math.Max(1.35, maxScale) - 1.0) * 0.45);
+            double t = (scale - 1.0) / denom;
+            if (t < 0.0) t = 0.0;
+            if (t > 1.0) t = 1.0;
+            return t * t * (3.0 - 2.0 * t);
+        }
+
         private static double EaseOutCubic(double t)
         {
             double inv = 1.0 - t;

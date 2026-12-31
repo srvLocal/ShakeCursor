@@ -16,6 +16,8 @@ namespace ShakeCursor
         public const uint MOD_NOREPEAT = 0x4000;
         public const uint VK_LEFT = 0x25;
         public const uint VK_RIGHT = 0x27;
+        public const uint VK_P = 0x50;
+        public const uint VK_S = 0x53;
 
         public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_CAPTION = 0x00C00000;

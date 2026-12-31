@@ -715,6 +715,7 @@ namespace ShakeCursor
         private double _maxScale = 4.0;
         private double _holdDurationMs = 450.0;
         private bool _showLocateRing;
+        private bool _previewSpotlight;
         private Color _ringColor;
 
         private PreviewAnimMode _animMode = PreviewAnimMode.None;
@@ -753,11 +754,17 @@ namespace ShakeCursor
 
         public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor)
         {
+            SyncParametersSilently(sensitivity, maxScale, holdDurationMs, showLocateRing, ringColor, false);
+        }
+
+        public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor, bool previewSpotlight)
+        {
             _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
             _maxScale = maxScale;
             _holdDurationMs = Math.Max(150.0, Math.Min(2000.0, holdDurationMs));
             _showLocateRing = showLocateRing;
             _ringColor = ringColor;
+            _previewSpotlight = previewSpotlight;
 
             _targetHeightPx = MapScaleToHeightPx(_maxScale);
             _currentHeightPx = _targetHeightPx;
@@ -766,6 +773,20 @@ namespace ShakeCursor
             _holdProgress = -1.0f;
             _pulseStartMs = -1;
             _pulseProgress = 1.0;
+            Invalidate();
+        }
+
+        public void OnSpotlightPreview(bool enabled)
+        {
+            _previewSpotlight = enabled;
+            if (enabled)
+            {
+                _animMode = PreviewAnimMode.RingPop;
+                _animStartMs = _clock.ElapsedMilliseconds;
+                _wiggleOffsetX = 0.0f;
+                _holdProgress = -1.0f;
+                EnsureTimerRunning();
+            }
             Invalidate();
         }
 
@@ -1179,6 +1200,27 @@ namespace ShakeCursor
 
                 float stageCenterX = stage.Left + stage.Width * 0.5f;
                 float stageCenterY = stage.Top + stage.Height * 0.5f;
+
+                if (_previewSpotlight)
+                {
+                    using (SolidBrush dim = new SolidBrush(Color.FromArgb(_theme.IsDark ? 128 : 110, 8, 10, 16)))
+                    {
+                        g.FillRectangle(dim, stage);
+                    }
+                    float spotR = stage.Width * 0.36f;
+                    float spotCx = stageCenterX + _wiggleOffsetX;
+                    using (GraphicsPath spotPath = new GraphicsPath())
+                    {
+                        spotPath.AddEllipse(spotCx - spotR, stageCenterY - spotR, spotR * 2.0f, spotR * 2.0f);
+                        using (PathGradientBrush pgb = new PathGradientBrush(spotPath))
+                        {
+                            pgb.CenterPoint = new PointF(spotCx, stageCenterY);
+                            pgb.CenterColor = Color.FromArgb(_theme.IsDark ? 72 : 120, 240, 246, 255);
+                            pgb.SurroundColors = new Color[] { Color.FromArgb(0, 8, 10, 16) };
+                            g.FillPath(pgb, spotPath);
+                        }
+                    }
+                }
 
                 if (_pulseProgress < 1.0)
                 {
@@ -1794,6 +1836,121 @@ namespace ShakeCursor
         }
     }
 
+    public sealed class ThemePillButton : Control
+    {
+        private readonly ThemePalette _theme;
+        private string _themeMode = "Auto";
+        private bool _hovered;
+
+        public string ThemeMode
+        {
+            get { return _themeMode; }
+            set
+            {
+                _themeMode = ThemePalette.NormalizeThemeMode(value);
+                Invalidate();
+            }
+        }
+
+        public ThemePillButton(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer, true);
+            Size = new Size(34, 30);
+            Cursor = Cursors.Hand;
+        }
+
+        public string NextSetting()
+        {
+            if (_themeMode == "Auto") return "Dark";
+            if (_themeMode == "Dark") return "Light";
+            return "Auto";
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.WindowBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            Color bg = _hovered ? _theme.SurfaceHover : _theme.SurfaceSubtle;
+            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 7.0f))
+            {
+                using (SolidBrush fill = new SolidBrush(bg))
+                {
+                    g.FillPath(fill, path);
+                }
+                using (Pen pen = new Pen(_hovered ? _theme.ToggleOffBorder : _theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(pen, path);
+                }
+            }
+
+            Color iconColor = _hovered ? _theme.TextPrimary : _theme.TextSecondary;
+            float cx = Width / 2.0f;
+            float cy = Height / 2.0f;
+
+            using (Pen p = new Pen(iconColor, 1.25f))
+            using (SolidBrush b = new SolidBrush(iconColor))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+
+                if (_themeMode == "Dark")
+                {
+                    // Crescent moon
+                    using (GraphicsPath moon = new GraphicsPath())
+                    {
+                        moon.AddArc(cx - 5.5f, cy - 5.5f, 11.0f, 11.0f, 55, 250);
+                        moon.AddArc(cx - 2.0f, cy - 6.0f, 9.0f, 9.5f, 250, -185);
+                        moon.CloseFigure();
+                        g.FillPath(b, moon);
+                    }
+                }
+                else if (_themeMode == "Light")
+                {
+                    // Sun with crisp rays
+                    g.DrawEllipse(p, cx - 3.2f, cy - 3.2f, 6.4f, 6.4f);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        double angle = i * (Math.PI / 4.0);
+                        float x1 = cx + (float)(Math.Cos(angle) * 5.0);
+                        float y1 = cy + (float)(Math.Sin(angle) * 5.0);
+                        float x2 = cx + (float)(Math.Cos(angle) * 6.8);
+                        float y2 = cy + (float)(Math.Sin(angle) * 6.8);
+                        g.DrawLine(p, x1, y1, x2, y2);
+                    }
+                }
+                else
+                {
+                    // Auto: half-filled contrast circle
+                    g.DrawEllipse(p, cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
+                    g.FillPie(b, cx - 5.5f, cy - 5.5f, 11.0f, 11.0f, 90, 180);
+                }
+            }
+        }
+    }
+
     public sealed class SegmentedControl : Control
     {
         private const int AnimDurationMs = 115;
@@ -2386,7 +2543,7 @@ namespace ShakeCursor
     {
         private ThemePalette _theme;
         private readonly string _title = "ShakeCursor";
-        private readonly string _version = "v1.6";
+        private readonly string _version = AppVersion.Badge;
         private string _statusText = string.Empty;
         private bool _isActive = true;
 
@@ -2860,7 +3017,9 @@ namespace ShakeCursor
         Keyboard,
         Monitors,
         PulseRing,
+        Spotlight,
         ClickRipple,
+        QuickHotkeys,
         TrayIcon,
         Shortcut,
         Launch
@@ -3121,6 +3280,32 @@ namespace ShakeCursor
                         // Concentric target rings
                         g.DrawEllipse(p, cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
                         g.DrawEllipse(p, cx - 2.2f, cy - 2.2f, 4.4f, 4.4f);
+                        break;
+
+                    case SettingIconKind.Spotlight:
+                        // Spotlight halo: solid center dot + dashed/soft outer arcs
+                        g.DrawArc(p, cx - 5.8f, cy - 5.8f, 11.6f, 11.6f, 15, 60);
+                        g.DrawArc(p, cx - 5.8f, cy - 5.8f, 11.6f, 11.6f, 105, 60);
+                        g.DrawArc(p, cx - 5.8f, cy - 5.8f, 11.6f, 11.6f, 195, 60);
+                        g.DrawArc(p, cx - 5.8f, cy - 5.8f, 11.6f, 11.6f, 285, 60);
+                        using (SolidBrush core = new SolidBrush(color))
+                        {
+                            g.FillEllipse(core, cx - 2.6f, cy - 2.6f, 5.2f, 5.2f);
+                        }
+                        break;
+
+                    case SettingIconKind.QuickHotkeys:
+                        // Lightning bolt for quick hotkeys
+                        PointF[] bolt = new PointF[]
+                        {
+                            new PointF(cx + 1.0f, cy - 5.8f),
+                            new PointF(cx - 4.0f, cy + 0.6f),
+                            new PointF(cx - 0.3f, cy + 0.6f),
+                            new PointF(cx - 1.4f, cy + 5.8f),
+                            new PointF(cx + 4.0f, cy - 0.8f),
+                            new PointF(cx + 0.3f, cy - 0.8f)
+                        };
+                        g.DrawPolygon(p, bolt);
                         break;
 
                     case SettingIconKind.ClickRipple:

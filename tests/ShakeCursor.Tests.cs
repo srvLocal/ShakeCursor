@@ -63,6 +63,10 @@ namespace ShakeCursor.Tests
             Run("Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast", Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast);
             Run("Test_RawMouseStruct_X64LayoutOffsets", Test_RawMouseStruct_X64LayoutOffsets);
             Run("Test_AppSettings_ShowTrayIcon_DefaultAndLegacyJson", Test_AppSettings_ShowTrayIcon_DefaultAndLegacyJson);
+            Run("Test_AppVersion_Formatting", Test_AppVersion_Formatting);
+            Run("Test_ThemePalette_NormalizeAndCreate", Test_ThemePalette_NormalizeAndCreate);
+            Run("Test_AppSettings_V17Fields_DefaultsAndLegacyJson", Test_AppSettings_V17Fields_DefaultsAndLegacyJson);
+            Run("Test_SpotlightOpacity_BoundsAndMonotonicity", Test_SpotlightOpacity_BoundsAndMonotonicity);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1099,6 +1103,110 @@ namespace ShakeCursor.Tests
                     File.Delete(tempFile);
                 }
             }
+        }
+
+        private static void Test_AppVersion_Formatting()
+        {
+            AssertEqual("1.7.0.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.0.0");
+            AssertEqual("1.7.0", AppVersion.Display, "AppVersion.Display must be 1.7.0");
+            AssertEqual("v1.7", AppVersion.Badge, "AppVersion.Badge must be v1.7 for build 0");
+
+            AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
+            AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
+            AssertEqual("v1.7.1", AppVersion.FormatBadge(new Version(1, 7, 1, 0)), "FormatBadge patch");
+            AssertEqual("v1.7", AppVersion.FormatBadge(new Version(1, 7, 0, 0)), "FormatBadge minor");
+        }
+
+        private static void Test_ThemePalette_NormalizeAndCreate()
+        {
+            AssertEqual("Auto", ThemePalette.NormalizeThemeMode(null), "null -> Auto");
+            AssertEqual("Auto", ThemePalette.NormalizeThemeMode("unknown"), "unknown -> Auto");
+            AssertEqual("Dark", ThemePalette.NormalizeThemeMode("dark"), "dark -> Dark");
+            AssertEqual("Light", ThemePalette.NormalizeThemeMode("LIGHT"), "LIGHT -> Light");
+
+            ThemePalette dark = ThemePalette.Create("Dark");
+            AssertTrue(dark.IsDark, "Create('Dark') must produce dark palette");
+            ThemePalette light = ThemePalette.Create("Light");
+            AssertFalse(light.IsDark, "Create('Light') must produce light palette");
+            ThemePalette auto = ThemePalette.Create("Auto");
+            AssertEqual(ThemePalette.IsSystemDarkTheme(), auto.IsDark, "Create('Auto') must follow system theme");
+        }
+
+        private static void Test_AppSettings_V17Fields_DefaultsAndLegacyJson()
+        {
+            AppSettings defaults = new AppSettings();
+            AssertEqual("Auto", defaults.ThemeMode, "Default ThemeMode must be Auto");
+            AssertFalse(defaults.SpotlightOnLocate, "Default SpotlightOnLocate must be false");
+            AssertTrue(defaults.QuickHotkeys, "Default QuickHotkeys must be true");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v17_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string legacyJson = "{\"Enabled\":true,\"MaxScale\":4.0,\"Sensitivity\":5}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(legacyJson));
+
+                AppSettings loadedLegacy = AppSettings.Load(tempFile);
+                AssertEqual("Auto", loadedLegacy.ThemeMode, "Legacy JSON ThemeMode defaults to Auto");
+                AssertFalse(loadedLegacy.SpotlightOnLocate, "Legacy JSON SpotlightOnLocate defaults to false");
+                AssertTrue(loadedLegacy.QuickHotkeys, "Legacy JSON QuickHotkeys defaults to true");
+
+                loadedLegacy.ThemeMode = "Light";
+                loadedLegacy.SpotlightOnLocate = true;
+                loadedLegacy.QuickHotkeys = false;
+                AppSettings.Save(loadedLegacy, tempFile);
+
+                AppSettings reloaded = AppSettings.Load(tempFile);
+                AssertEqual("Light", reloaded.ThemeMode, "Saved ThemeMode persists");
+                AssertTrue(reloaded.SpotlightOnLocate, "Saved SpotlightOnLocate persists");
+                AssertFalse(reloaded.QuickHotkeys, "Saved QuickHotkeys persists");
+
+                AppSettings cloned = reloaded.Clone();
+                AssertEqual("Light", cloned.ThemeMode, "Clone copies ThemeMode");
+                AssertTrue(cloned.SpotlightOnLocate, "Clone copies SpotlightOnLocate");
+                AssertFalse(cloned.QuickHotkeys, "Clone copies QuickHotkeys");
+
+                string importFile = Path.Combine(Path.GetTempPath(), "shakecursor_v17_imp_" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    File.WriteAllBytes(importFile, Encoding.UTF8.GetBytes("{\"ThemeMode\":\"Dark\",\"SpotlightOnLocate\":true}"));
+                    AppSettings imported;
+                    string err;
+                    AssertTrue(AppSettings.TryImport(importFile, out imported, out err), "TryImport recognizes v1.7 keys: " + (err ?? ""));
+                    AssertEqual("Dark", imported.ThemeMode, "Imported ThemeMode matches");
+                    AssertTrue(imported.SpotlightOnLocate, "Imported SpotlightOnLocate matches");
+                }
+                finally
+                {
+                    if (File.Exists(importFile)) File.Delete(importFile);
+                }
+
+                reloaded.ResetToDefaults();
+                AssertEqual("Auto", reloaded.ThemeMode, "ResetToDefaults resets ThemeMode");
+                AssertFalse(reloaded.SpotlightOnLocate, "ResetToDefaults resets SpotlightOnLocate");
+                AssertTrue(reloaded.QuickHotkeys, "ResetToDefaults resets QuickHotkeys");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        private static void Test_SpotlightOpacity_BoundsAndMonotonicity()
+        {
+            double atBase = AnimationStateMachine.ComputeSpotlightOpacity(1.0, 4.0);
+            AssertEqual(0.0, atBase, "Spotlight opacity at scale 1.0 must be 0.0");
+
+            double prev = 0.0;
+            double[] scales = new double[] { 1.0, 1.2, 1.5, 2.0, 2.5, 4.0, 6.0 };
+            for (int i = 0; i < scales.Length; i++)
+            {
+                double op = AnimationStateMachine.ComputeSpotlightOpacity(scales[i], 4.0);
+                AssertTrue(op >= 0.0 && op <= 1.0, "Spotlight opacity must stay in [0,1]");
+                AssertTrue(op >= prev, "Spotlight opacity must be monotonic non-decreasing");
+                prev = op;
+            }
+
+            AssertEqual(1.0, AnimationStateMachine.ComputeSpotlightOpacity(4.0, 4.0), "Spotlight opacity at maxScale must reach 1.0");
         }
     }
 }

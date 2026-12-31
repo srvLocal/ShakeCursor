@@ -67,6 +67,33 @@ namespace ShakeCursor
             return true;
         }
 
+        public static string NormalizeThemeMode(string raw)
+        {
+            if (string.Equals(raw, "Dark", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Dark";
+            }
+            if (string.Equals(raw, "Light", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Light";
+            }
+            return "Auto";
+        }
+
+        public static ThemePalette Create(string themeMode)
+        {
+            string normalized = NormalizeThemeMode(themeMode);
+            if (normalized == "Dark")
+            {
+                return CreateDark();
+            }
+            if (normalized == "Light")
+            {
+                return CreateLight();
+            }
+            return CreateCurrent();
+        }
+
         public static ThemePalette CreateCurrent()
         {
             return IsSystemDarkTheme() ? CreateDark() : CreateLight();

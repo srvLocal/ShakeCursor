@@ -68,6 +68,15 @@ namespace ShakeCursor
         [DataMember]
         public bool ShowTrayIcon { get; set; }
 
+        [DataMember]
+        public string ThemeMode { get; set; }
+
+        [DataMember]
+        public bool SpotlightOnLocate { get; set; }
+
+        [DataMember]
+        public bool QuickHotkeys { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -101,6 +110,9 @@ namespace ShakeCursor
             ClickHighlight = false;
             RingColorPreset = "Sapphire";
             ShowTrayIcon = true;
+            ThemeMode = "Auto";
+            SpotlightOnLocate = false;
+            QuickHotkeys = true;
         }
 
         public void ResetToDefaults()
@@ -137,6 +149,7 @@ namespace ShakeCursor
             Language = Localizer.NormalizeLanguageSetting(Language);
             HoldDurationPreset = NormalizeHoldPreset(HoldDurationPreset);
             RingColorPreset = NormalizeRingColorPreset(RingColorPreset);
+            ThemeMode = ThemePalette.NormalizeThemeMode(ThemeMode);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
             AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
@@ -410,6 +423,9 @@ namespace ShakeCursor
             copy.ClickHighlight = ClickHighlight;
             copy.RingColorPreset = RingColorPreset;
             copy.ShowTrayIcon = ShowTrayIcon;
+            copy.ThemeMode = ThemeMode;
+            copy.SpotlightOnLocate = SpotlightOnLocate;
+            copy.QuickHotkeys = QuickHotkeys;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
@@ -583,7 +599,10 @@ namespace ShakeCursor
                     "\"CursorStyle\"",
                     "\"RingColorPreset\"",
                     "\"ClickHighlight\"",
-                    "\"ShowTrayIcon\""
+                    "\"ShowTrayIcon\"",
+                    "\"ThemeMode\"",
+                    "\"SpotlightOnLocate\"",
+                    "\"QuickHotkeys\""
                 };
 
                 bool hasRecognizedKey = false;

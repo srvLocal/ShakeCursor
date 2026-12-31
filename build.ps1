@@ -177,6 +177,7 @@ Write-Host 'Compiling ShakeCursor-Setup.exe...' -ForegroundColor Cyan
 $setupSources = @(
     (Join-Path $InstallerDir 'SetupProgram.cs'),
     (Join-Path $SrcDir 'AssemblyInfo.cs'),
+    (Join-Path $SrcDir 'AppVersion.cs'),
     (Join-Path $SrcDir 'NativeMethods.cs'),
     (Join-Path $SrcDir 'ThemePalette.cs'),
     (Join-Path $SrcDir 'Localizer.cs'),
@@ -216,6 +217,8 @@ Write-Host "Built $SetupExePath ($setupSizeKb KB)" -ForegroundColor Green
 if ($Test) {
     Write-Host 'Compiling unit tests...' -ForegroundColor Cyan
     $testSources = @(
+        (Join-Path $SrcDir 'AssemblyInfo.cs'),
+        (Join-Path $SrcDir 'AppVersion.cs'),
         (Join-Path $SrcDir 'AppLogger.cs'),
         (Join-Path $SrcDir 'Localizer.cs'),
         (Join-Path $SrcDir 'AppSettings.cs'),

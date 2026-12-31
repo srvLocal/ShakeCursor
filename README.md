@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.6.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.6.0" />
+    <img src="https://img.shields.io/badge/Release-v1.7.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.0" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
-    <img src="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml/badge.svg" alt="Build and Test" />
+    <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Size-~197%20KB-18181C?style=flat-square" alt="Size ~197 KB" />
-  <img src="https://img.shields.io/badge/Tests-45%20passing-22C55E?style=flat-square" alt="45 Tests Passing" />
+  <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
+  <img src="https://img.shields.io/badge/Tests-49%20passing-22C55E?style=flat-square" alt="49 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,12 +20,18 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.6.0</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.0</strong></a>
 </p>
 
 ---
 
 **ShakeCursor** brings macOS's signature *"shake mouse pointer to locate"* feature to **Windows 11** as a tiny, native, zero-dependency utility crafted with a restrained Carbon/Porcelain Fluent interface. Built using Windows' built-in .NET Framework 4.8 compiler (`csc.exe`), it runs at 0% idle CPU and uses zero global hooks.
+
+## Demo
+
+<p align="center">
+  <img src="assets/demo.gif" alt="ShakeCursor v1.7 Demo — dynamic shake scaling, Spotlight halo, locate pulse ring, and click highlight ripples" width="640" />
+</p>
 
 ## Screenshots
 
@@ -33,11 +39,11 @@
   <table>
     <tr>
       <td align="center" valign="top">
-        <img src="assets/settings-dark.png" alt="ShakeCursor v1.6 Settings" width="440" /><br/>
-        <sub><b>Settings</b> · Live cursor preview, ring colors &amp; auto-exclusions</sub>
+        <img src="assets/settings-dark.png" alt="ShakeCursor v1.7 Settings" width="440" /><br/>
+        <sub><b>Settings</b> · Compact 3-tab UI, live preview, ring colors &amp; Spotlight</sub>
       </td>
       <td align="center" valign="top">
-        <img src="assets/tray-menu-dark.png" alt="ShakeCursor v1.6 Tray Menu" width="240" /><br/>
+        <img src="assets/tray-menu-dark.png" alt="ShakeCursor v1.7 Tray Menu" width="240" /><br/>
         <sub><b>System Tray Menu</b> · Status header, timed pause &amp; click highlight</sub>
       </td>
     </tr>
@@ -53,16 +59,18 @@
   - pixel-art cursors (auto-switched to crisp `NearestNeighbor` scaling),
   - Windows 11 Accessibility pointer styles (Black, Inverted, Custom Color),
   - standard white pointer (razor-sharp Windows 11 vector arrow).
+- **Spotlight locate mode:** Optional soft screen dim with a bright circular halo centered on the enlarged cursor — especially helpful across multi-monitor setups and `Double Ctrl`.
 - **Click highlight mode (left / right):** Optional presentation/recording mode rendering soft expanding ripples on mouse clicks (distinct double ring for right-click) via passive Raw Input — auto-paused in games.
 - **Locate & click ring color presets:** Choose between **Blue**, **White** (with subtle dark backing for light backgrounds), **Green**, **Orange**, and **System** (Windows 11 accent color).
-- **Live interactive preview:** Adjusting size, sensitivity, hold duration, or ring color immediately animates the cursor inside the settings preview box.
+- **Live interactive preview:** Adjusting size, sensitivity, hold duration, ring color, or Spotlight immediately animates the cursor inside the settings preview box.
 - **Hold duration presets:** `Fast (0.25s)` · `Mac (0.45s)` · `Long (0.80s)`.
-- **Multi-monitor hotkeys & mixed-DPI smoothing:**
+- **Multi-monitor & quick control hotkeys:**
   - **Double `Ctrl`** *(optional)* via passive keyboard Raw Input — ignores `Ctrl+C`/`Ctrl+V` and held key repeat.
   - **`Ctrl + Alt + ← / →`** jumps to the center of the adjacent monitor (wrapping around) and highlights the pointer.
+  - **`Ctrl + Alt + P`** toggles pause/resume and **`Ctrl + Alt + S`** opens Settings (ideal when the tray icon is hidden).
   - Smoothly interpolates cursor size when crossing 100% / 125% / 150% displays.
-- **Windows 11 Fluent UI & tray menu:** Curated Carbon Dark / Porcelain Light palette (auto-syncs with Windows Light/Dark mode), native rounded corners, tray header with live status & **timed pause** (`15m / 30m / 1h`), instant **RU/EN** switcher, and **Profile ▾** menu (export JSON, validated import, reset to defaults).
-- **Graphical installer & portable mode:** Zero-admin `ShakeCursor-Setup.exe` with Start Menu shortcut and standard Windows uninstall support, optional **Show tray icon** toggle (reopen Settings by launching `ShakeCursor.exe` again; exit from **Profile ▾**), and portable mode (`portable.txt` next to `ShakeCursor.exe`).
+- **Compact 3-tab Windows 11 UI & Theme Switcher:** Organized into **General** / **Appearance** / **Games** tabs so the window fits comfortably on 1080p laptops at 125–150% DPI. Includes an in-app **Auto / Dark / Light** theme switcher (Carbon Dark / Porcelain Light), native rounded corners, tray header with live status & **timed pause** (`15m / 30m / 1h`), instant **RU/EN** switcher, and **Profile ▾** menu (export JSON, validated import, reset to defaults).
+- **Graphical installer & portable mode:** Zero-admin `ShakeCursor-Setup.exe` with Start Menu shortcut and standard Windows uninstall support, optional **Show tray icon** toggle (reopen via `Ctrl + Alt + S` or relaunching `ShakeCursor.exe`; exit from **Profile ▾**), and portable mode (`portable.txt` next to `ShakeCursor.exe`).
 
 ## Why ShakeCursor?
 
@@ -73,7 +81,7 @@
 | Zero global `WH_MOUSE_LL` hooks | **Yes** | Yes | Often uses hooks |
 | Game auto-detect & anti-cheat safe | **Yes** | No | No |
 | Click highlight ripples (LMB/RMB) | **Built-in** | No | Separate tool |
-| Binary size | **~197 KB** | Built-in | 20–100+ MB |
+| Binary size | **~217 KB** | Built-in | 20–100+ MB |
 
 > [!NOTE]
 > **Game & Anti-Cheat Safety:** ShakeCursor never installs `WH_MOUSE_LL` or `WH_KEYBOARD_LL` hooks. It listens exclusively to passive Raw Input (`RIDEV_INPUTSINK`) and auto-pauses in fullscreen/borderless apps, hidden-cursor states, and detected games (Steam multi-drive libraries, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, plus `WTSEnumerateProcesses` fallback for protected titles). Manually removed games are saved to a whitelist so they are never re-added automatically.
@@ -96,7 +104,7 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 45 unit tests
+# Build and run all 49 unit tests
 .\build.ps1 -Test
 ```
 
@@ -108,6 +116,8 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 | Click while enlarged | Smooth ease-out shrink back to normal |
 | Double-tap `Ctrl` *(optional)* | Enlarges cursor from the keyboard |
 | `Ctrl + Alt + ← / →` | Jumps cursor to adjacent monitor & highlights it |
+| `Ctrl + Alt + P` | Quick Pause / Resume |
+| `Ctrl + Alt + S` | Open Settings (even when tray icon is hidden) |
 | Double-click tray icon | Opens Settings (relaunching `.exe` does the same) |
 | Middle-click tray icon | Quick Pause / Resume |
 | Right-click tray icon | Status header, Settings, Test effect, Pause / Timed Pause (`15m / 30m / 1h`), Click highlight, Autostart, Check updates, Exit |
