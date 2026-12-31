@@ -62,6 +62,7 @@ namespace ShakeCursor.Tests
             Run("Test_AppSettings_ExportImportAndReset_ValidatesBadJson", Test_AppSettings_ExportImportAndReset_ValidatesBadJson);
             Run("Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast", Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast);
             Run("Test_RawMouseStruct_X64LayoutOffsets", Test_RawMouseStruct_X64LayoutOffsets);
+            Run("Test_AppSettings_ShowTrayIcon_DefaultAndLegacyJson", Test_AppSettings_ShowTrayIcon_DefaultAndLegacyJson);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1067,6 +1068,37 @@ namespace ShakeCursor.Tests
             AssertEqual(24, headerSize, "x64 RAWINPUTHEADER size must be 24 bytes");
             int rawInputMouseSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.RAWINPUT_MOUSE));
             AssertEqual(48, rawInputMouseSize, "x64 RAWINPUT_MOUSE size must be 48 bytes");
+        }
+
+        private static void Test_AppSettings_ShowTrayIcon_DefaultAndLegacyJson()
+        {
+            AppSettings defaults = new AppSettings();
+            AssertTrue(defaults.ShowTrayIcon, "Default ShowTrayIcon must be true");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_tray_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string legacyJson = "{\"Enabled\":true,\"MaxScale\":4.0,\"Sensitivity\":5}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(legacyJson));
+
+                AppSettings loadedLegacy = AppSettings.Load(tempFile);
+                AssertTrue(loadedLegacy.ShowTrayIcon, "Legacy JSON missing ShowTrayIcon defaults to true");
+
+                loadedLegacy.ShowTrayIcon = false;
+                AppSettings.Save(loadedLegacy, tempFile);
+                AppSettings reloaded = AppSettings.Load(tempFile);
+                AssertFalse(reloaded.ShowTrayIcon, "Saved ShowTrayIcon=false persists across reload");
+
+                reloaded.ResetToDefaults();
+                AssertTrue(reloaded.ShowTrayIcon, "ResetToDefaults restores ShowTrayIcon=true");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
         }
     }
 }

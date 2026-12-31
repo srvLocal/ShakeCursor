@@ -50,6 +50,8 @@ namespace ShakeCursor
             { "general.ring.sub", "Мягкое цветное кольцо вокруг курсора на старте" },
             { "general.click_highlight.title", "Подсветка кликов (ЛКМ / ПКМ)" },
             { "general.click_highlight.sub", "Мягкие кольца при нажатии — для презентаций и записи" },
+            { "general.tray_icon.title", "Показывать иконку в трее" },
+            { "general.tray_icon.sub", "Если скрыть, настройки открываются повторным запуском программы" },
 
             { "card.appearance", "Внешний вид и отклик" },
             { "banner.style.title", "Определён системный стиль Windows" },
@@ -96,6 +98,7 @@ namespace ShakeCursor
             { "profile.import_ok", "Настройки успешно загружены." },
             { "profile.import_err", "Не удалось загрузить файл настроек:\n{0}" },
             { "profile.reset_confirm", "Сбросить все настройки ShakeCursor к значениям по умолчанию?" },
+            { "profile.exit", "Выйти из ShakeCursor" },
             { "update.checking", "Проверка…" },
             { "update.latest", "Установлена последняя версия (v{0})." },
             { "update.available", "Доступна новая версия {0}!\nОткрыть страницу загрузки на GitHub?" },
@@ -185,6 +188,8 @@ namespace ShakeCursor
             { "general.ring.sub", "Soft expanding accent ring when cursor enlarges" },
             { "general.click_highlight.title", "Click highlight (left / right)" },
             { "general.click_highlight.sub", "Soft click ripples — ideal for demos and recordings" },
+            { "general.tray_icon.title", "Show tray icon" },
+            { "general.tray_icon.sub", "When hidden, reopen Settings by launching ShakeCursor again" },
 
             { "card.appearance", "Appearance & Response" },
             { "banner.style.title", "Windows pointer style detected" },
@@ -231,6 +236,7 @@ namespace ShakeCursor
             { "profile.import_ok", "Settings imported successfully." },
             { "profile.import_err", "Could not import settings file:\n{0}" },
             { "profile.reset_confirm", "Reset all ShakeCursor settings to their defaults?" },
+            { "profile.exit", "Exit ShakeCursor" },
             { "update.checking", "Checking…" },
             { "update.latest", "You have the latest version (v{0})." },
             { "update.available", "New version {0} is available!\nOpen the GitHub release page?" },

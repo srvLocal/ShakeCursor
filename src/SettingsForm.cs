@@ -36,6 +36,7 @@ namespace ShakeCursor
         private ToggleSwitch _tglTeleport;
         private ToggleSwitch _tglLocateRing;
         private ToggleSwitch _tglClickHighlight;
+        private ToggleSwitch _tglShowTrayIcon;
 
         private CursorPreviewBanner _cursorBanner;
 
@@ -67,6 +68,7 @@ namespace ShakeCursor
         public event Action<string> LanguageSwitchRequested;
         public event Action ResetRequested;
         public event Action<AppSettings> ImportRequested;
+        public event Action ExitRequested;
 
         public SettingsForm(AppSettings settings, Icon appIcon, uint ownProcessId, ThemePalette theme)
         {
@@ -339,16 +341,16 @@ namespace ShakeCursor
             _updateBanner.DismissClicked += HideUpdateBanner;
             Controls.Add(_updateBanner);
 
-            // Card 1: General (7 interactive icon rows)
+            // Card 1: General (8 interactive icon rows)
             RoundedCardPanel cardGeneral = new RoundedCardPanel(_theme);
             _cardGeneral = cardGeneral;
             cardGeneral.Location = new Point(pad, y);
-            cardGeneral.Size = new Size(cardW, 286);
+            cardGeneral.Size = new Size(cardW, 302);
 
-            AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 10);
+            AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 9);
 
-            int rowH = 36;
-            int gy = 28;
+            int rowH = 34;
+            int gy = 26;
             _tglAutoStart = AddToggleRow(
                 cardGeneral,
                 SettingIconKind.Autostart,
@@ -409,6 +411,15 @@ namespace ShakeCursor
                 SettingIconKind.ClickRipple,
                 Localizer.T("general.click_highlight.title"),
                 Localizer.T("general.click_highlight.sub"),
+                gy,
+                true);
+            gy += rowH;
+
+            _tglShowTrayIcon = AddToggleRow(
+                cardGeneral,
+                SettingIconKind.TrayIcon,
+                Localizer.T("general.tray_icon.title"),
+                Localizer.T("general.tray_icon.sub"),
                 gy,
                 false);
 
@@ -707,6 +718,7 @@ namespace ShakeCursor
                 _tglTeleport.SetCheckedSilently(_settings.MonitorTeleportHotkey);
                 _tglLocateRing.SetCheckedSilently(_settings.ShowLocateRing);
                 _tglClickHighlight.SetCheckedSilently(_settings.ClickHighlight);
+                _tglShowTrayIcon.SetCheckedSilently(_settings.ShowTrayIcon);
                 _segHoldPreset.SetSelectedKeySilently(_settings.HoldDurationPreset);
                 _ringColorPicker.SetSelectedKeySilently(_settings.RingColorPreset);
                 UpdateRingColorBadge(_settings.RingColorPreset);
@@ -842,10 +854,27 @@ namespace ShakeCursor
             miReset.Padding = itemPad;
             miReset.Click += OnResetSettingsClick;
 
+            ToolStripSeparator sepExit = new ToolStripSeparator();
+            sepExit.Margin = new Padding(0, 4, 0, 4);
+
+            ToolStripMenuItem miExit = new ToolStripMenuItem(Localizer.T("profile.exit"));
+            miExit.Tag = TrayMenuIconKind.Exit;
+            miExit.Padding = itemPad;
+            miExit.Click += delegate
+            {
+                Action handler = ExitRequested;
+                if (handler != null)
+                {
+                    handler();
+                }
+            };
+
             _profileMenu.Items.Add(miExport);
             _profileMenu.Items.Add(miImport);
             _profileMenu.Items.Add(sep);
             _profileMenu.Items.Add(miReset);
+            _profileMenu.Items.Add(sepExit);
+            _profileMenu.Items.Add(miExit);
 
             _profileMenu.Opening += delegate
             {
@@ -950,6 +979,7 @@ namespace ShakeCursor
             _settings.MonitorTeleportHotkey = _tglTeleport.Checked;
             _settings.ShowLocateRing = _tglLocateRing.Checked;
             _settings.ClickHighlight = _tglClickHighlight.Checked;
+            _settings.ShowTrayIcon = _tglShowTrayIcon.Checked;
             _settings.HoldDurationPreset = AppSettings.NormalizeHoldPreset(_segHoldPreset.SelectedKey);
             _settings.RingColorPreset = AppSettings.NormalizeRingColorPreset(_ringColorPicker.SelectedKey);
             _settings.Sensitivity = _sliderSensitivity.Value;

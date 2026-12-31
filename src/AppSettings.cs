@@ -65,6 +65,9 @@ namespace ShakeCursor
         [DataMember]
         public string RingColorPreset { get; set; }
 
+        [DataMember]
+        public bool ShowTrayIcon { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -97,6 +100,7 @@ namespace ShakeCursor
             HoldDurationPreset = "Mac";
             ClickHighlight = false;
             RingColorPreset = "Sapphire";
+            ShowTrayIcon = true;
         }
 
         public void ResetToDefaults()
@@ -405,6 +409,7 @@ namespace ShakeCursor
             copy.HoldDurationPreset = HoldDurationPreset;
             copy.ClickHighlight = ClickHighlight;
             copy.RingColorPreset = RingColorPreset;
+            copy.ShowTrayIcon = ShowTrayIcon;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
@@ -577,7 +582,8 @@ namespace ShakeCursor
                     "\"Enabled\"",
                     "\"CursorStyle\"",
                     "\"RingColorPreset\"",
-                    "\"ClickHighlight\""
+                    "\"ClickHighlight\"",
+                    "\"ShowTrayIcon\""
                 };
 
                 bool hasRecognizedKey = false;

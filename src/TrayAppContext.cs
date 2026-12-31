@@ -281,7 +281,7 @@ namespace ShakeCursor
             _notifyIcon.ContextMenuStrip = _trayMenu;
             _notifyIcon.DoubleClick += delegate { ShowSettingsWindow(); };
             _notifyIcon.MouseClick += OnTrayMouseClick;
-            _notifyIcon.Visible = true;
+            _notifyIcon.Visible = _settings.ShowTrayIcon;
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.SessionSwitch += OnSessionSwitch;
@@ -384,6 +384,7 @@ namespace ShakeCursor
             _settingsForm.LanguageSwitchRequested -= OnLanguageSwitchRequested;
             _settingsForm.ResetRequested -= OnResetRequested;
             _settingsForm.ImportRequested -= OnImportRequested;
+            _settingsForm.ExitRequested -= ExitApplication;
 
             if (!_settingsForm.IsDisposed)
             {
@@ -592,17 +593,20 @@ namespace ShakeCursor
                     _settingsForm.RefreshFromExternalChange();
                 }
 
-                try
+                if (_notifyIcon.Visible)
                 {
-                    _notifyIcon.ShowBalloonTip(
-                        3000,
-                        "ShakeCursor",
-                        Localizer.F("toast.auto_game_added", exeName),
-                        ToolTipIcon.Info);
-                }
-                catch
-                {
-                    // Ignore notification errors
+                    try
+                    {
+                        _notifyIcon.ShowBalloonTip(
+                            3000,
+                            "ShakeCursor",
+                            Localizer.F("toast.auto_game_added", exeName),
+                            ToolTipIcon.Info);
+                    }
+                    catch
+                    {
+                        // Ignore notification errors
+                    }
                 }
             }
         }
@@ -1078,6 +1082,7 @@ namespace ShakeCursor
             _menuAutoStart.Checked = _settings.AutoStart;
             _menuCheckUpdates.Text = Localizer.T("tray.check_updates");
             _menuExit.Text = Localizer.T("tray.exit");
+            _notifyIcon.Visible = _settings.ShowTrayIcon;
 
             bool hasUpdate = !string.IsNullOrEmpty(_availableUpdateVersion);
             _menuUpdateAvailable.Visible = hasUpdate;
@@ -1123,6 +1128,7 @@ namespace ShakeCursor
             _settingsForm.LanguageSwitchRequested += OnLanguageSwitchRequested;
             _settingsForm.ResetRequested += OnResetRequested;
             _settingsForm.ImportRequested += OnImportRequested;
+            _settingsForm.ExitRequested += ExitApplication;
         }
 
         private void OnResetRequested()
@@ -1159,6 +1165,7 @@ namespace ShakeCursor
             _settings.HoldDurationPreset = imported.HoldDurationPreset;
             _settings.ClickHighlight = imported.ClickHighlight;
             _settings.RingColorPreset = imported.RingColorPreset;
+            _settings.ShowTrayIcon = imported.ShowTrayIcon;
             _settings.ExcludedProcesses = new List<string>(imported.ExcludedProcesses ?? new List<string>());
             _settings.AutoExcludedWhitelist = new List<string>(imported.AutoExcludedWhitelist ?? new List<string>());
             _settings.AutoAddedProcesses = new List<string>(imported.AutoAddedProcesses ?? new List<string>());

@@ -2861,6 +2861,7 @@ namespace ShakeCursor
         Monitors,
         PulseRing,
         ClickRipple,
+        TrayIcon,
         Shortcut,
         Launch
     }
@@ -2926,7 +2927,7 @@ namespace ShakeCursor
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = theme.CardBg;
-            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 36);
+            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 34);
             Cursor = Cursors.Hand;
 
             _toggle = new ToggleSwitch(theme);
@@ -2987,8 +2988,8 @@ namespace ShakeCursor
                 }
             }
 
-            // Left 26x26 rounded vector icon tile
-            float tileSize = 26.0f;
+            // Left 24x24 rounded vector icon tile
+            float tileSize = 24.0f;
             float tx = 14.0f;
             float ty = (Height - tileSize) / 2.0f;
             RectangleF tileRect = new RectangleF(tx, ty, tileSize, tileSize);
@@ -3028,23 +3029,23 @@ namespace ShakeCursor
             }
             else
             {
-                using (Font tf = new Font("Segoe UI", 8.9F, FontStyle.Regular))
+                using (Font tf = new Font("Segoe UI", 8.8F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _title,
                         tf,
-                        new Rectangle(textX, 2, textW, 17),
+                        new Rectangle(textX, 2, textW, 16),
                         _theme.TextPrimary,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
-                using (Font sf = new Font("Segoe UI", 7.6F, FontStyle.Regular))
+                using (Font sf = new Font("Segoe UI", 7.5F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _subtitle,
                         sf,
-                        new Rectangle(textX, 18, textW, 15),
+                        new Rectangle(textX, 17, textW, 14),
                         _theme.TextMuted,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
@@ -3130,6 +3131,16 @@ namespace ShakeCursor
                         using (SolidBrush dot = new SolidBrush(color))
                         {
                             g.FillEllipse(dot, cx - 1.5f, cy - 1.5f, 3.0f, 3.0f);
+                        }
+                        break;
+
+                    case SettingIconKind.TrayIcon:
+                        // Minimal eye visibility icon
+                        g.DrawArc(p, cx - 5.8f, cy - 3.6f, 11.6f, 11.0f, 200, 140);
+                        g.DrawArc(p, cx - 5.8f, cy - 7.4f, 11.6f, 11.0f, 20, 140);
+                        using (SolidBrush pupil = new SolidBrush(color))
+                        {
+                            g.FillEllipse(pupil, cx - 1.7f, cy - 1.7f, 3.4f, 3.4f);
                         }
                         break;
 
