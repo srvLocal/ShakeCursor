@@ -377,6 +377,23 @@ namespace ShakeCursor.Setup
             ThemePalette.ApplyWindowChrome(Handle, _theme.IsDark);
         }
 
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath glowPath = new GraphicsPath())
+            {
+                glowPath.AddEllipse(-60, -70, 240, 165);
+                using (PathGradientBrush pgb = new PathGradientBrush(glowPath))
+                {
+                    pgb.CenterColor = Color.FromArgb(_theme.IsDark ? 28 : 22, _theme.Accent);
+                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, _theme.WindowBg) };
+                    g.FillPath(pgb, glowPath);
+                }
+            }
+        }
+
         private void InitializeLayout()
         {
             Text = Localizer.T(_isUpdate ? "setup.title_update" : "setup.title_install");
@@ -386,88 +403,103 @@ namespace ShakeCursor.Setup
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
             AutoScaleDimensions = new SizeF(96F, 96F);
+            DoubleBuffered = true;
             Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
             BackColor = _theme.WindowBg;
             ForeColor = _theme.TextPrimary;
-            ClientSize = new Size(460, 326);
+            ClientSize = new Size(476, 344);
 
-            int pad = 18;
+            int pad = 20;
             int cardW = ClientSize.Width - pad * 2;
-            int y = 16;
+            int y = 18;
 
             // Header
             Panel badge = new Panel();
-            badge.Location = new Point(pad, y + 2);
-            badge.Size = new Size(40, 40);
-            badge.BackColor = _theme.WindowBg;
+            badge.Location = new Point(pad, y + 1);
+            badge.Size = new Size(42, 42);
+            badge.BackColor = Color.Transparent;
             badge.Paint += delegate(object s, PaintEventArgs pe)
             {
-                pe.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath bg = ThemePalette.CreateRoundedRectPath(1, 1, 38, 38, 10))
-                using (SolidBrush br = new SolidBrush(_theme.Accent))
-                {
-                    pe.Graphics.FillPath(br, bg);
-                }
-                CursorRenderer.DrawArrow(pe.Graphics, 13.0f, 7.0f, 25.0f, "Windows");
+                PremiumBadgeRenderer.DrawAppBadge(pe.Graphics, new Rectangle(0, 0, badge.Width, badge.Height), _theme);
             };
             Controls.Add(badge);
 
             Label lblTitle = new Label();
             lblTitle.Text = Text + " v" + InstallEngine.AppVersion;
-            lblTitle.Font = new Font("Segoe UI", 13.2F, FontStyle.Bold);
+            lblTitle.Font = new Font("Segoe UI", 13.4F, FontStyle.Bold);
             lblTitle.ForeColor = _theme.TextPrimary;
-            lblTitle.BackColor = _theme.WindowBg;
+            lblTitle.BackColor = Color.Transparent;
             lblTitle.AutoSize = true;
-            lblTitle.Location = new Point(pad + 52, y);
+            lblTitle.Location = new Point(pad + 54, y - 1);
             Controls.Add(lblTitle);
 
             Label lblSub = new Label();
             lblSub.Text = Localizer.T("setup.subtitle");
             lblSub.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblSub.ForeColor = _theme.TextSecondary;
-            lblSub.BackColor = _theme.WindowBg;
+            lblSub.BackColor = Color.Transparent;
             lblSub.AutoSize = true;
-            lblSub.Location = new Point(pad + 53, y + 26);
+            lblSub.Location = new Point(pad + 55, y + 26);
             Controls.Add(lblSub);
 
-            y += 58;
+            y += 60;
 
-            // Card with path + options
+            // Card with rounded path box + interactive icon option rows
             RoundedCardPanel card = new RoundedCardPanel(_theme);
             card.Location = new Point(pad, y);
-            card.Size = new Size(cardW, 184);
+            card.Size = new Size(cardW, 198);
 
             Label lblPathCap = new Label();
-            lblPathCap.Text = Localizer.T("setup.path_label");
-            lblPathCap.Font = new Font("Segoe UI", 8.2F, FontStyle.Bold);
-            lblPathCap.ForeColor = _theme.TextSecondary;
+            lblPathCap.Text = Localizer.T("setup.path_label").ToUpperInvariant();
+            lblPathCap.Font = new Font("Segoe UI", 7.4F, FontStyle.Bold);
+            lblPathCap.ForeColor = _theme.TextMuted;
             lblPathCap.BackColor = _theme.CardBg;
             lblPathCap.AutoSize = true;
             lblPathCap.Location = new Point(16, 12);
             card.Controls.Add(lblPathCap);
 
-            Label lblPath = new Label();
-            lblPath.Text = _installDir;
-            lblPath.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
-            lblPath.ForeColor = _theme.TextPrimary;
-            lblPath.BackColor = _theme.PreviewBg;
-            lblPath.Location = new Point(16, 32);
-            lblPath.Size = new Size(cardW - 32, 26);
-            lblPath.Padding = new Padding(8, 0, 8, 0);
-            lblPath.TextAlign = ContentAlignment.MiddleLeft;
-            lblPath.AutoEllipsis = true;
-            card.Controls.Add(lblPath);
+            Panel pathBox = new Panel();
+            pathBox.Location = new Point(16, 30);
+            pathBox.Size = new Size(cardW - 32, 30);
+            pathBox.BackColor = _theme.CardBg;
+            pathBox.Paint += delegate(object s, PaintEventArgs pe)
+            {
+                Graphics pg = pe.Graphics;
+                pg.SmoothingMode = SmoothingMode.AntiAlias;
+                using (GraphicsPath bp = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, pathBox.Width - 1.5f, pathBox.Height - 1.5f, 6.0f))
+                {
+                    using (SolidBrush bf = new SolidBrush(_theme.PreviewBg))
+                    {
+                        pg.FillPath(bf, bp);
+                    }
+                    using (Pen bpen = new Pen(_theme.CardBorder, 1.0f))
+                    {
+                        pg.DrawPath(bpen, bp);
+                    }
+                }
+                using (Font pathFont = new Font("Segoe UI", 8.4F, FontStyle.Regular))
+                {
+                    TextRenderer.DrawText(
+                        pg,
+                        _installDir,
+                        pathFont,
+                        new Rectangle(10, 0, pathBox.Width - 20, pathBox.Height),
+                        _theme.TextPrimary,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.PathEllipsis);
+                }
+            };
+            card.Controls.Add(pathBox);
 
             int rowY = 72;
-            _tglShortcut = AddOptionRow(card, Localizer.T("setup.opt_shortcut"), rowY, true, true);
-            rowY += 36;
+            _tglShortcut = AddOptionRow(card, SettingIconKind.Shortcut, Localizer.T("setup.opt_shortcut"), rowY, true, true);
+            rowY += 38;
             bool autoStartNow = InstallEngine.IsAutoStartRegistered();
-            _tglAutoStart = AddOptionRow(card, Localizer.T("setup.opt_autostart"), rowY, autoStartNow, true);
-            rowY += 36;
-            _tglLaunch = AddOptionRow(card, Localizer.T("setup.opt_launch"), rowY, _defaultLaunch, false);
+            _tglAutoStart = AddOptionRow(card, SettingIconKind.Autostart, Localizer.T("setup.opt_autostart"), rowY, autoStartNow, true);
+            rowY += 38;
+            _tglLaunch = AddOptionRow(card, SettingIconKind.Launch, Localizer.T("setup.opt_launch"), rowY, _defaultLaunch, false);
 
             Controls.Add(card);
-            y += card.Height + 14;
+            y += card.Height + 16;
 
             _btnCancel = new ModernButton(_theme);
             _btnCancel.Text = Localizer.T("setup.btn_cancel");
@@ -495,34 +527,16 @@ namespace ShakeCursor.Setup
             Controls.Add(_btnPrimary);
             Controls.Add(_btnCancel);
 
-            ClientSize = new Size(460, y + 32 + pad);
+            ClientSize = new Size(476, y + 32 + pad);
         }
 
-        private ToggleSwitch AddOptionRow(Control card, string label, int y, bool initialValue, bool divider)
+        private ToggleSwitch AddOptionRow(Control card, SettingIconKind icon, string label, int y, bool initialValue, bool divider)
         {
-            Label lbl = new Label();
-            lbl.Text = label;
-            lbl.ForeColor = _theme.TextPrimary;
-            lbl.BackColor = _theme.CardBg;
-            lbl.AutoSize = true;
-            lbl.Location = new Point(16, y + 4);
-            card.Controls.Add(lbl);
-
-            ToggleSwitch tgl = new ToggleSwitch(_theme);
-            tgl.SetCheckedSilently(initialValue);
-            tgl.Location = new Point(card.Width - 60, y);
-            card.Controls.Add(tgl);
-
-            if (divider)
-            {
-                Panel div = new Panel();
-                div.BackColor = _theme.Divider;
-                div.Location = new Point(16, y + 30);
-                div.Size = new Size(card.Width - 32, 1);
-                card.Controls.Add(div);
-            }
-
-            return tgl;
+            SettingRowControl row = new SettingRowControl(_theme, icon, label, null, divider, card.Width - 2);
+            row.Location = new Point(1, y);
+            row.Toggle.SetCheckedSilently(initialValue);
+            card.Controls.Add(row);
+            return row.Toggle;
         }
 
         private void OnPrimaryClick(object sender, EventArgs e)

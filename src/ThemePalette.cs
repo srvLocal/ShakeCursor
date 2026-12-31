@@ -23,6 +23,9 @@ namespace ShakeCursor
         public Color AccentHover { get; private set; }
         public Color AccentPressed { get; private set; }
         public Color AccentSoft { get; private set; }
+        public Color AccentText { get; private set; }
+        public Color CardTopSheen { get; private set; }
+        public Color IconTileBg { get; private set; }
         public Color RawSystemAccent { get; private set; }
         public Color DangerSoft { get; private set; }
         public Color DangerText { get; private set; }
@@ -226,21 +229,29 @@ namespace ShakeCursor
             return p;
         }
 
+        public static Color GetContrastTextColor(Color background)
+        {
+            double luminance = 0.299 * background.R + 0.587 * background.G + 0.114 * background.B;
+            return luminance > 168.0 ? Color.FromArgb(14, 18, 24) : Color.White;
+        }
+
         public static ThemePalette CreateDark()
         {
             ThemePalette p = new ThemePalette();
             p.IsDark = true;
-            p.WindowBg = Color.FromArgb(24, 24, 28);
-            p.CardBg = Color.FromArgb(34, 34, 40);
-            p.CardBorder = Color.FromArgb(50, 50, 59);
-            p.SurfaceSubtle = Color.FromArgb(44, 44, 52);
-            p.SurfaceHover = Color.FromArgb(54, 54, 64);
-            p.SurfacePressed = Color.FromArgb(64, 64, 76);
-            p.PreviewBg = Color.FromArgb(28, 28, 34);
-            p.PreviewGridDot = Color.FromArgb(44, 44, 54);
-            p.TextPrimary = Color.FromArgb(243, 243, 246);
-            p.TextSecondary = Color.FromArgb(164, 166, 178);
-            p.TextMuted = Color.FromArgb(118, 120, 134);
+            p.WindowBg = Color.FromArgb(19, 19, 23);
+            p.CardBg = Color.FromArgb(28, 28, 34);
+            p.CardBorder = Color.FromArgb(45, 45, 54);
+            p.SurfaceSubtle = Color.FromArgb(37, 37, 46);
+            p.SurfaceHover = Color.FromArgb(46, 46, 57);
+            p.SurfacePressed = Color.FromArgb(56, 56, 69);
+            p.PreviewBg = Color.FromArgb(23, 23, 28);
+            p.PreviewGridDot = Color.FromArgb(42, 42, 52);
+            p.TextPrimary = Color.FromArgb(244, 244, 248);
+            p.TextSecondary = Color.FromArgb(162, 165, 179);
+            p.TextMuted = Color.FromArgb(116, 119, 134);
+            p.CardTopSheen = Color.FromArgb(22, 255, 255, 255);
+            p.IconTileBg = Color.FromArgb(36, 36, 46);
 
             Color? sysAccent = TryReadSystemAccentColor();
             Color rawAccent = sysAccent.HasValue ? sysAccent.Value : Color.FromArgb(59, 130, 246);
@@ -254,6 +265,7 @@ namespace ShakeCursor
             p.AccentHover = accHover;
             p.AccentPressed = accPressed;
             p.AccentSoft = accSoft;
+            p.AccentText = GetContrastTextColor(acc);
             p.DangerSoft = Color.FromArgb(68, 34, 38);
             p.DangerText = Color.FromArgb(248, 113, 113);
             p.Success = Color.FromArgb(52, 211, 153);
@@ -274,17 +286,19 @@ namespace ShakeCursor
         {
             ThemePalette p = new ThemePalette();
             p.IsDark = false;
-            p.WindowBg = Color.FromArgb(243, 244, 248);
+            p.WindowBg = Color.FromArgb(242, 244, 248);
             p.CardBg = Color.FromArgb(255, 255, 255);
-            p.CardBorder = Color.FromArgb(224, 226, 234);
-            p.SurfaceSubtle = Color.FromArgb(244, 245, 249);
-            p.SurfaceHover = Color.FromArgb(234, 236, 244);
-            p.SurfacePressed = Color.FromArgb(222, 226, 236);
-            p.PreviewBg = Color.FromArgb(240, 242, 248);
-            p.PreviewGridDot = Color.FromArgb(216, 220, 232);
-            p.TextPrimary = Color.FromArgb(24, 24, 30);
-            p.TextSecondary = Color.FromArgb(96, 100, 114);
-            p.TextMuted = Color.FromArgb(136, 140, 154);
+            p.CardBorder = Color.FromArgb(221, 225, 236);
+            p.SurfaceSubtle = Color.FromArgb(243, 245, 250);
+            p.SurfaceHover = Color.FromArgb(232, 236, 245);
+            p.SurfacePressed = Color.FromArgb(220, 225, 238);
+            p.PreviewBg = Color.FromArgb(239, 242, 249);
+            p.PreviewGridDot = Color.FromArgb(212, 217, 230);
+            p.TextPrimary = Color.FromArgb(20, 22, 28);
+            p.TextSecondary = Color.FromArgb(92, 97, 112);
+            p.TextMuted = Color.FromArgb(132, 137, 152);
+            p.CardTopSheen = Color.FromArgb(255, 255, 255, 255);
+            p.IconTileBg = Color.FromArgb(240, 243, 250);
             Color? sysAccent = TryReadSystemAccentColor();
             Color rawAccent = sysAccent.HasValue ? sysAccent.Value : Color.FromArgb(37, 99, 235);
             p.RawSystemAccent = rawAccent;
@@ -297,6 +311,7 @@ namespace ShakeCursor
             p.AccentHover = accHover;
             p.AccentPressed = accPressed;
             p.AccentSoft = accSoft;
+            p.AccentText = GetContrastTextColor(acc);
             p.DangerSoft = Color.FromArgb(254, 232, 232);
             p.DangerText = Color.FromArgb(210, 48, 48);
             p.Success = Color.FromArgb(16, 160, 108);
