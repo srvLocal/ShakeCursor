@@ -151,7 +151,17 @@ namespace ShakeCursor
             _menuPreview = new ToolStripMenuItem();
             _menuPreview.Tag = TrayMenuIconKind.Preview;
             _menuPreview.Padding = itemPad;
-            _menuPreview.Click += delegate { MarshalToUi(delegate { OnPreviewRequested(); }); };
+            _menuPreview.Click += delegate
+            {
+                if (!_disposed && _uiInvoker.IsHandleCreated)
+                {
+                    _uiInvoker.BeginInvoke(new Action(OnPreviewRequested));
+                }
+                else
+                {
+                    OnPreviewRequested();
+                }
+            };
 
             _menuTogglePause = new ToolStripMenuItem();
             _menuTogglePause.Tag = TrayMenuIconKind.Pause;
@@ -1067,6 +1077,11 @@ namespace ShakeCursor
             if (!_settingsForm.Visible)
             {
                 _settingsForm.Show();
+            }
+
+            if (!string.IsNullOrEmpty(_availableUpdateVersion))
+            {
+                _settingsForm.ShowUpdateBanner(_availableUpdateVersion, _availableUpdateUrl);
             }
 
             if (_settingsForm.WindowState == FormWindowState.Minimized)
