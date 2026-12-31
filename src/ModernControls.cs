@@ -566,14 +566,21 @@ namespace ShakeCursor
         private readonly ThemePalette _theme;
         private readonly string _styleKey;
         private readonly string _title;
-        private readonly string _subtitle;
-        private readonly CapturedCursor _previewCursor;
+        private string _subtitle;
+        private CapturedCursor _previewCursor;
         private bool _selected;
         private bool _hovered;
 
         public string StyleKey
         {
             get { return _styleKey; }
+        }
+
+        public void UpdatePreview(string subtitle, CapturedCursor previewCursor)
+        {
+            _subtitle = subtitle;
+            _previewCursor = previewCursor;
+            Invalidate();
         }
 
         public bool Selected
@@ -670,7 +677,7 @@ namespace ShakeCursor
                     GraphicsState clipState = g.Save();
                     g.SetClip(stagePath);
 
-                    if (string.Equals(_styleKey, "System", StringComparison.OrdinalIgnoreCase) && _previewCursor != null && _previewCursor.Image != null)
+                    if (_previewCursor != null && _previewCursor.Image != null)
                     {
                         float h = 30.0f;
                         float cx = stage.Left + stage.Width / 2.0f;

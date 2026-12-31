@@ -14,7 +14,7 @@ namespace ShakeCursor
         private readonly AppSettings _settings;
         private readonly uint _ownProcessId;
         private readonly ThemePalette _theme;
-        private readonly CapturedCursor _previewUserCursor;
+        private CapturedCursor _previewUserCursor;
         private bool _loading;
 
         private StatusPillButton _statusPill;
@@ -22,7 +22,7 @@ namespace ShakeCursor
         private ToggleSwitch _tglPauseFullscreen;
         private ToggleSwitch _tglAutoDetectGames;
 
-        private StyleCardButton _cardSystem;
+        private StyleCardButton _cardAuto;
         private StyleCardButton _cardWindows;
         private StyleCardButton _cardMacOs;
 
@@ -50,7 +50,6 @@ namespace ShakeCursor
             _settings = settings;
             _ownProcessId = ownProcessId;
             _theme = theme ?? ThemePalette.CreateCurrent();
-            _previewUserCursor = CustomCursorCapture.CapturePreviewCursor();
 
             if (appIcon != null)
             {
@@ -58,7 +57,50 @@ namespace ShakeCursor
             }
 
             InitializeLayout();
+            RefreshAutoCursorPreview();
             LoadFromSettings();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (Visible && !Disposing && !IsDisposed)
+            {
+                RefreshAutoCursorPreview();
+            }
+        }
+
+        private void RefreshAutoCursorPreview()
+        {
+            if (_cardAuto == null)
+            {
+                return;
+            }
+
+            if (_previewUserCursor != null)
+            {
+                _previewUserCursor.Dispose();
+                _previewUserCursor = null;
+            }
+
+            UserCursorMode mode = CustomCursorCapture.DetectUserCursorMode();
+            string subtitle;
+            if (mode == UserCursorMode.AccessibilityStyled)
+            {
+                _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
+                subtitle = "Стиль Windows";
+            }
+            else if (mode == UserCursorMode.CustomFile)
+            {
+                _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
+                subtitle = "Твой кастомный";
+            }
+            else
+            {
+                subtitle = "Умный выбор";
+            }
+
+            _cardAuto.UpdatePreview(subtitle, _previewUserCursor);
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -83,10 +125,11 @@ namespace ShakeCursor
         {
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(LoadFromSettings));
+                BeginInvoke(new Action(RefreshFromExternalChange));
                 return;
             }
 
+            RefreshAutoCursorPreview();
             LoadFromSettings();
         }
 
@@ -190,10 +233,10 @@ namespace ShakeCursor
             int styleW = (cardW - 32 - cardGap * 2) / 3;
             int styleY = 38;
 
-            _cardSystem = new StyleCardButton(_theme, "System", "Твой курсор", "Скриншот / .cur", _previewUserCursor);
-            _cardSystem.Location = new Point(16, styleY);
-            _cardSystem.Size = new Size(styleW, 96);
-            _cardSystem.Click += OnStyleCardClick;
+            _cardAuto = new StyleCardButton(_theme, "Auto", "Авто", "Умный выбор", null);
+            _cardAuto.Location = new Point(16, styleY);
+            _cardAuto.Size = new Size(styleW, 96);
+            _cardAuto.Click += OnStyleCardClick;
 
             _cardWindows = new StyleCardButton(_theme, "Windows", "Windows 11", "Белый вектор", null);
             _cardWindows.Location = new Point(16 + styleW + cardGap, styleY);
@@ -205,7 +248,7 @@ namespace ShakeCursor
             _cardMacOs.Size = new Size(styleW, 96);
             _cardMacOs.Click += OnStyleCardClick;
 
-            cardAppearance.Controls.Add(_cardSystem);
+            cardAppearance.Controls.Add(_cardAuto);
             cardAppearance.Controls.Add(_cardWindows);
             cardAppearance.Controls.Add(_cardMacOs);
 
@@ -508,7 +551,7 @@ namespace ShakeCursor
         private void UpdateStyleCards(string styleKey)
         {
             string normalized = AppSettings.NormalizeCursorStyle(styleKey);
-            _cardSystem.Selected = string.Equals(normalized, "System", StringComparison.OrdinalIgnoreCase);
+            _cardAuto.Selected = string.Equals(normalized, "Auto", StringComparison.OrdinalIgnoreCase);
             _cardWindows.Selected = string.Equals(normalized, "Windows", StringComparison.OrdinalIgnoreCase);
             _cardMacOs.Selected = string.Equals(normalized, "MacOS", StringComparison.OrdinalIgnoreCase);
         }

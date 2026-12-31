@@ -32,6 +32,7 @@ namespace ShakeCursor
 
         private SettingsForm _settingsForm;
         private CapturedCursor _activeCapturedCursor;
+        private int _activeBaseCursorPx = 32;
         private bool _timerPeriodActive;
         private long _lastGuardCheckMs;
         private long _previewGraceUntilMs;
@@ -49,12 +50,7 @@ namespace ShakeCursor
             _ownProcessId = NativeMethods.GetCurrentProcessId();
             _theme = ThemePalette.CreateCurrent();
 
-            bool isFirstRun = !File.Exists(_settingsPath);
             _settings = AppSettings.Load(_settingsPath);
-            if (isFirstRun && CustomCursorCapture.HasCustomUserCursor())
-            {
-                _settings.CursorStyle = "System";
-            }
 
             if (_settings.AutoStart != AppSettings.IsAutoStartEnabled())
             {
@@ -196,11 +192,16 @@ namespace ShakeCursor
 
             // IMPORTANT: Capture the live cursor image BEFORE calling MagShowSystemCursor(false)!
             DisposeActiveCapturedCursor();
-            if (string.Equals(_settings.CursorStyle, "System", StringComparison.OrdinalIgnoreCase))
+            _activeBaseCursorPx = CustomCursorCapture.GetCursorBaseSize();
+            if (string.Equals(_settings.CursorStyle, "Auto", StringComparison.OrdinalIgnoreCase))
             {
-                _activeCapturedCursor = isPreview
-                    ? CustomCursorCapture.CapturePreviewCursor()
-                    : CustomCursorCapture.CaptureActiveCursor();
+                UserCursorMode detectedMode = CustomCursorCapture.DetectUserCursorMode();
+                if (detectedMode != UserCursorMode.StandardWhite)
+                {
+                    _activeCapturedCursor = isPreview
+                        ? CustomCursorCapture.CapturePreviewCursor(detectedMode)
+                        : CustomCursorCapture.CaptureActiveCursor(detectedMode);
+                }
             }
 
             _animation.Trigger(nowMs, _settings.MaxScale);
@@ -212,7 +213,7 @@ namespace ShakeCursor
             }
 
             // Flicker-free ordering: render & show overlay BEFORE hiding system cursor.
-            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor);
+            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor, _activeBaseCursorPx);
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -262,7 +263,7 @@ namespace ShakeCursor
             if (NativeMethods.GetCursorPos(out pt))
             {
                 double dpiScale = NativeMethods.GetDpiScaleAtPoint(pt.X, pt.Y);
-                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor);
+                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor, _activeBaseCursorPx);
             }
         }
 

@@ -35,7 +35,8 @@ namespace ShakeCursor.Tests
             Run("Test_GameDetector_IsGameExecutablePath_DetectsGamesAndRejectsUtilities", Test_GameDetector_IsGameExecutablePath_DetectsGamesAndRejectsUtilities);
             Run("Test_Settings_AutoExclusion_RespectsWhitelistOnRemoveAndManualReAdd", Test_Settings_AutoExclusion_RespectsWhitelistOnRemoveAndManualReAdd);
             Run("Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue", Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue);
-            Run("Test_Settings_CursorStyle_SupportsSystemWindowsMacOS", Test_Settings_CursorStyle_SupportsSystemWindowsMacOS);
+            Run("Test_Settings_CursorStyle_AutoDefaultAndMigration", Test_Settings_CursorStyle_AutoDefaultAndMigration);
+            Run("Test_CustomCursorCapture_ClassifyCursorMode_AllCases", Test_CustomCursorCapture_ClassifyCursorMode_AllCases);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -310,7 +311,7 @@ namespace ShakeCursor.Tests
                 AssertTrue(loaded.Enabled, "Default Enabled should be true");
                 AssertEqual(5, loaded.Sensitivity, "Default Sensitivity should be 5");
                 AssertEqual(4.0, loaded.MaxScale, "Default MaxScale should be 4.0");
-                AssertEqual("Windows", loaded.CursorStyle, "Default CursorStyle should be Windows");
+                AssertEqual("Auto", loaded.CursorStyle, "Default CursorStyle should be Auto");
             }
             finally
             {
@@ -445,12 +446,28 @@ namespace ShakeCursor.Tests
             }
         }
 
-        private static void Test_Settings_CursorStyle_SupportsSystemWindowsMacOS()
+        private static void Test_Settings_CursorStyle_AutoDefaultAndMigration()
         {
-            AssertEqual("System", AppSettings.NormalizeCursorStyle("system"), "Accepts System");
+            AppSettings defaults = new AppSettings();
+            AssertEqual("Auto", defaults.CursorStyle, "New settings default to Auto");
+            AssertEqual("Auto", AppSettings.NormalizeCursorStyle("auto"), "Accepts Auto");
+            AssertEqual("Auto", AppSettings.NormalizeCursorStyle("system"), "Migrates legacy System to Auto");
             AssertEqual("Windows", AppSettings.NormalizeCursorStyle("windows"), "Accepts Windows");
             AssertEqual("MacOS", AppSettings.NormalizeCursorStyle("MACOS"), "Accepts MacOS");
-            AssertEqual("Windows", AppSettings.NormalizeCursorStyle("unknown_style"), "Unknown falls back to Windows");
+            AssertEqual("Auto", AppSettings.NormalizeCursorStyle("unknown_style"), "Unknown falls back to Auto");
+        }
+
+        private static void Test_CustomCursorCapture_ClassifyCursorMode_AllCases()
+        {
+            AssertEqual(UserCursorMode.StandardWhite, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 0), "Standard aero arrow");
+            AssertEqual(UserCursorMode.StandardWhite, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow_l.cur", 1), "Standard large aero arrow");
+            AssertEqual(UserCursorMode.StandardWhite, CustomCursorCapture.ClassifyCursorMode("", 0), "Empty path falls back to standard white");
+            AssertEqual(UserCursorMode.CustomFile, CustomCursorCapture.ClassifyCursorMode(@"C:\Cursors\Bibata\pointer.cur", 0), "Custom .cur pack");
+            AssertEqual(UserCursorMode.CustomFile, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\arrow_r.cur", 1), "Alternate Windows cursor file");
+            AssertEqual(UserCursorMode.CustomFile, CustomCursorCapture.ClassifyCursorMode(@"C:\Cursors\Neon\arrow.ani", 0), "Custom animated .ani");
+            AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 2), "Windows 11 Black cursor");
+            AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 3), "Windows 11 Inverted cursor");
+            AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 4), "Windows 11 Custom Color cursor");
         }
     }
 }

@@ -179,6 +179,7 @@ if ($Test) {
         (Join-Path $SrcDir 'AnimationStateMachine.cs'),
         (Join-Path $SrcDir 'GameDetector.cs'),
         (Join-Path $SrcDir 'GameGuard.cs'),
+        (Join-Path $SrcDir 'CustomCursorCapture.cs'),
         (Join-Path $SrcDir 'NativeMethods.cs'),
         (Join-Path $TestDir 'ShakeCursor.Tests.cs')
     )
@@ -192,6 +193,7 @@ if ($Test) {
         '/utf8output',
         '/warn:4',
         '/reference:System.dll',
+        '/reference:System.Drawing.dll',
         '/reference:System.Runtime.Serialization.dll',
         "/out:$TestExePath"
     ) + $testSources

@@ -61,7 +61,7 @@ namespace ShakeCursor
             AutoDetectGames = true;
             Sensitivity = 5;
             MaxScale = 4.0;
-            CursorStyle = "Windows";
+            CursorStyle = "Auto";
             ExcludedProcesses = new List<string>();
             AutoExcludedWhitelist = new List<string>();
         }
@@ -101,11 +101,12 @@ namespace ShakeCursor
             {
                 return "MacOS";
             }
-            if (string.Equals(raw, "System", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(raw, "Windows", StringComparison.OrdinalIgnoreCase))
             {
-                return "System";
+                return "Windows";
             }
-            return "Windows";
+            // "Auto", legacy "System", or unknown values map to Auto.
+            return "Auto";
         }
 
         private static List<string> NormalizeProcessList(List<string> source)

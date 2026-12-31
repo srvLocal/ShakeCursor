@@ -7,6 +7,13 @@ using Microsoft.Win32;
 
 namespace ShakeCursor
 {
+    public enum UserCursorMode
+    {
+        StandardWhite,
+        CustomFile,
+        AccessibilityStyled
+    }
+
     public sealed class CapturedCursor : IDisposable
     {
         private Bitmap _image;
@@ -47,6 +54,37 @@ namespace ShakeCursor
 
     public static class CustomCursorCapture
     {
+        public static UserCursorMode ClassifyCursorMode(string configuredArrowPath, int accessibilityCursorType)
+        {
+            // Windows 11 Accessibility pointer styles:
+            // 0/1 = Standard white, 2 = Black, 3 = Inverted, 4 = Custom Color
+            if (accessibilityCursorType >= 2)
+            {
+                return UserCursorMode.AccessibilityStyled;
+            }
+
+            if (string.IsNullOrWhiteSpace(configuredArrowPath))
+            {
+                return UserCursorMode.StandardWhite;
+            }
+
+            string normalized = configuredArrowPath.Trim().Trim('"');
+            if (normalized.Length == 0)
+            {
+                return UserCursorMode.StandardWhite;
+            }
+
+            string fileName = Path.GetFileName(normalized);
+            if (string.Equals(fileName, "aero_arrow.cur", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "aero_arrow_l.cur", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(fileName, "aero_arrow_xl.cur", StringComparison.OrdinalIgnoreCase))
+            {
+                return UserCursorMode.StandardWhite;
+            }
+
+            return UserCursorMode.CustomFile;
+        }
+
         public static string GetConfiguredArrowCursorPath()
         {
             try
@@ -79,26 +117,95 @@ namespace ShakeCursor
             }
         }
 
-        public static bool HasCustomUserCursor()
+        public static int GetAccessibilityCursorType()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Accessibility", false))
+                {
+                    if (key == null)
+                    {
+                        return 0;
+                    }
+
+                    object raw = key.GetValue("CursorType");
+                    if (raw is int)
+                    {
+                        return (int)raw;
+                    }
+                    if (raw != null)
+                    {
+                        int parsed;
+                        if (int.TryParse(raw.ToString(), out parsed))
+                        {
+                            return parsed;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore registry read failure
+            }
+
+            return 0;
+        }
+
+        public static int GetCursorBaseSize()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Cursors", false))
+                {
+                    if (key != null)
+                    {
+                        object raw = key.GetValue("CursorBaseSize");
+                        if (raw is int)
+                        {
+                            int size = (int)raw;
+                            if (size < 24) return 24;
+                            if (size > 128) return 128;
+                            return size;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Fallback to standard 32px
+            }
+
+            return 32;
+        }
+
+        public static UserCursorMode DetectUserCursorMode()
         {
             string path = GetConfiguredArrowCursorPath();
-            if (string.IsNullOrEmpty(path))
+            int cursorType = GetAccessibilityCursorType();
+            UserCursorMode mode = ClassifyCursorMode(path, cursorType);
+
+            if (mode == UserCursorMode.CustomFile)
             {
-                return false;
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                {
+                    return UserCursorMode.StandardWhite;
+                }
             }
 
-            string fileName = Path.GetFileName(path);
-            if (string.Equals(fileName, "aero_arrow.cur", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fileName, "aero_arrow_l.cur", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(fileName, "aero_arrow_xl.cur", StringComparison.OrdinalIgnoreCase))
-            {
-                return false;
-            }
+            return mode;
+        }
 
-            return File.Exists(path);
+        public static bool HasCustomUserCursor()
+        {
+            return DetectUserCursorMode() != UserCursorMode.StandardWhite;
         }
 
         public static CapturedCursor CaptureActiveCursor()
+        {
+            return CaptureActiveCursor(DetectUserCursorMode());
+        }
+
+        public static CapturedCursor CaptureActiveCursor(UserCursorMode mode)
         {
             try
             {
@@ -106,22 +213,32 @@ namespace ShakeCursor
                 info.cbSize = Marshal.SizeOf(typeof(NativeMethods.CURSORINFO));
                 if (!NativeMethods.GetCursorInfo(ref info) || info.hCursor == IntPtr.Zero)
                 {
-                    return CapturePreviewCursor();
+                    return CapturePreviewCursor(mode);
                 }
 
-                // When the active cursor is the standard arrow and user configured a .cur file,
-                // prefer loading the highest-resolution embedded frame for razor-sharp scaling.
-                IntPtr defaultArrow = NativeMethods.LoadCursor(IntPtr.Zero, new IntPtr(NativeMethods.IDC_ARROW));
-                if (info.hCursor == defaultArrow)
+                // For Windows 11 Accessibility styles (Black / Inverted / Custom Color),
+                // aero_arrow.cur on disk is still white! Always capture live HCURSOR.
+                if (mode == UserCursorMode.AccessibilityStyled)
                 {
-                    string path = GetConfiguredArrowCursorPath();
-                    if (!string.IsNullOrEmpty(path) && File.Exists(path) &&
-                        path.EndsWith(".cur", StringComparison.OrdinalIgnoreCase))
+                    return CaptureFromHandle(info.hCursor);
+                }
+
+                // When the active cursor is the standard arrow and user configured a custom .cur file,
+                // prefer loading the highest-resolution embedded frame for razor-sharp scaling.
+                if (mode == UserCursorMode.CustomFile)
+                {
+                    IntPtr defaultArrow = NativeMethods.LoadCursor(IntPtr.Zero, new IntPtr(NativeMethods.IDC_ARROW));
+                    if (info.hCursor == defaultArrow)
                     {
-                        CapturedCursor hiRes = TryLoadFromFile(path);
-                        if (hiRes != null)
+                        string path = GetConfiguredArrowCursorPath();
+                        if (!string.IsNullOrEmpty(path) && File.Exists(path) &&
+                            path.EndsWith(".cur", StringComparison.OrdinalIgnoreCase))
                         {
-                            return hiRes;
+                            CapturedCursor hiRes = TryLoadFromFile(path);
+                            if (hiRes != null)
+                            {
+                                return hiRes;
+                            }
                         }
                     }
                 }
@@ -136,15 +253,32 @@ namespace ShakeCursor
 
         public static CapturedCursor CapturePreviewCursor()
         {
+            return CapturePreviewCursor(DetectUserCursorMode());
+        }
+
+        public static CapturedCursor CapturePreviewCursor(UserCursorMode mode)
+        {
             try
             {
-                string path = GetConfiguredArrowCursorPath();
-                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                if (mode == UserCursorMode.AccessibilityStyled)
                 {
-                    CapturedCursor fromFile = TryLoadFromFile(path);
-                    if (fromFile != null)
+                    IntPtr hStyled = NativeMethods.LoadCursor(IntPtr.Zero, new IntPtr(NativeMethods.IDC_ARROW));
+                    if (hStyled != IntPtr.Zero)
                     {
-                        return fromFile;
+                        return CaptureFromHandle(hStyled);
+                    }
+                }
+
+                if (mode == UserCursorMode.CustomFile)
+                {
+                    string path = GetConfiguredArrowCursorPath();
+                    if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                    {
+                        CapturedCursor fromFile = TryLoadFromFile(path);
+                        if (fromFile != null)
+                        {
+                            return fromFile;
+                        }
                     }
                 }
 

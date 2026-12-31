@@ -41,7 +41,7 @@ namespace ShakeCursor
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
         }
 
-        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, string style, CapturedCursor captured)
+        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, string style, CapturedCursor captured, int baseCursorPx)
         {
             if (_disposed || Handle == IntPtr.Zero)
             {
@@ -51,14 +51,13 @@ namespace ShakeCursor
             double safeDpi = dpiScale > 0.0 ? dpiScale : 1.0;
             double safeScale = Math.Max(1.0, scale);
             double safeMaxScale = Math.Max(safeScale, maxScale);
+            double safeBasePx = baseCursorPx >= 24 && baseCursorPx <= 128 ? baseCursorPx : BaseCursorLogicalHeight;
 
-            double baseHeight = BaseCursorLogicalHeight * safeDpi;
+            double baseHeight = safeBasePx * safeDpi;
             double actualHeight = baseHeight * safeScale;
             double maxHeight = baseHeight * safeMaxScale;
 
-            bool useCaptured = string.Equals(style, "System", StringComparison.OrdinalIgnoreCase) &&
-                               captured != null &&
-                               captured.Image != null;
+            bool useCaptured = captured != null && captured.Image != null;
 
             int shadowMargin = (int)Math.Ceiling(maxHeight * 0.22) + 18;
             int padLeft;
