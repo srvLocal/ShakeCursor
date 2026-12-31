@@ -19,7 +19,7 @@ namespace ShakeCursor
 
     public static class UpdateChecker
     {
-        private const string ReleasesApiUrl = "https://api.github.com/repos/SystemFix/ShakeCursor/releases/latest";
+        private const string ReleasesApiUrl = "https://api.github.com/repos/srvLocal/ShakeCursor/releases/latest";
         private const int RequestTimeoutMs = 6000;
 
         public static bool TryParseVersion(string raw, out Version version)
@@ -205,7 +205,7 @@ namespace ShakeCursor
                         result.Success = true;
                         result.LatestVersion = tagName;
                         result.ReleaseUrl = string.IsNullOrEmpty(htmlUrl)
-                            ? "https://github.com/SystemFix/ShakeCursor/releases"
+                            ? "https://github.com/srvLocal/ShakeCursor/releases"
                             : htmlUrl;
                         result.DirectDownloadUrl = ExtractAssetDownloadUrl(json, preferPortable, result.ReleaseUrl);
                         result.UpdateAvailable = IsNewerVersion(currentVersion, tagName);

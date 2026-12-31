@@ -329,7 +329,7 @@ namespace ShakeCursor.Setup
                     key.SetValue("DisplayIcon", targetExe + ",0", RegistryValueKind.String);
                     key.SetValue("InstallLocation", installDir, RegistryValueKind.String);
                     key.SetValue("UninstallString", "\"" + uninstallExe + "\" --uninstall", RegistryValueKind.String);
-                    key.SetValue("URLInfoAbout", "https://github.com/SystemFix/ShakeCursor", RegistryValueKind.String);
+                    key.SetValue("URLInfoAbout", "https://github.com/srvLocal/ShakeCursor", RegistryValueKind.String);
                     key.SetValue("EstimatedSize", (int)sizeKb, RegistryValueKind.DWord);
                     key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
