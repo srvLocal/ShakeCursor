@@ -1,0 +1,188 @@
+using System;
+
+namespace ShakeCursor
+{
+    public enum AnimationPhase
+    {
+        Idle,
+        Growing,
+        Holding,
+        Shrinking
+    }
+
+    public class AnimationStateMachine
+    {
+        public const double GrowDurationMs = 120.0;
+        public const double HoldDurationMs = 450.0;
+        public const double ShrinkDurationMs = 220.0;
+        public const double FastShrinkDurationMs = 100.0;
+
+        private AnimationPhase _phase;
+        private double _currentScale;
+        private double _startScale;
+        private double _targetScale;
+        private long _phaseStartMs;
+        private double _phaseDurationMs;
+        private long _lastActivityMs;
+
+        public AnimationPhase Phase
+        {
+            get { return _phase; }
+        }
+
+        public double CurrentScale
+        {
+            get { return _currentScale; }
+        }
+
+        public bool IsActive
+        {
+            get { return _phase != AnimationPhase.Idle; }
+        }
+
+        public AnimationStateMachine()
+        {
+            _phase = AnimationPhase.Idle;
+            _currentScale = 1.0;
+            _startScale = 1.0;
+            _targetScale = 1.0;
+        }
+
+        public void Trigger(long nowMs, double targetScale)
+        {
+            double clampedTarget = Math.Max(1.0, targetScale);
+            _lastActivityMs = nowMs;
+
+            if (_phase == AnimationPhase.Idle || _phase == AnimationPhase.Shrinking)
+            {
+                double startScale = _phase == AnimationPhase.Idle ? 1.0 : _currentScale;
+                double fullSpan = Math.Max(0.01, clampedTarget - 1.0);
+                double remainingFraction = Math.Max(0.15, Math.Min(1.0, (clampedTarget - startScale) / fullSpan));
+
+                _phase = AnimationPhase.Growing;
+                _startScale = startScale;
+                _currentScale = startScale;
+                _targetScale = clampedTarget;
+                _phaseStartMs = nowMs;
+                _phaseDurationMs = Math.Max(20.0, GrowDurationMs * remainingFraction);
+            }
+            else
+            {
+                _targetScale = clampedTarget;
+                if (_phase == AnimationPhase.Holding)
+                {
+                    if (Math.Abs(_currentScale - clampedTarget) > 0.01)
+                    {
+                        _phase = AnimationPhase.Growing;
+                        _startScale = _currentScale;
+                        _phaseStartMs = nowMs;
+                        _phaseDurationMs = 80.0;
+                    }
+                }
+            }
+        }
+
+        public void Sustain(long nowMs)
+        {
+            if (_phase == AnimationPhase.Growing || _phase == AnimationPhase.Holding)
+            {
+                _lastActivityMs = nowMs;
+            }
+        }
+
+        public void DismissFast(long nowMs)
+        {
+            if (_phase == AnimationPhase.Growing || _phase == AnimationPhase.Holding)
+            {
+                _phase = AnimationPhase.Shrinking;
+                _startScale = _currentScale;
+                _targetScale = 1.0;
+                _phaseStartMs = nowMs;
+                _phaseDurationMs = FastShrinkDurationMs;
+            }
+        }
+
+        public void CancelImmediately()
+        {
+            _phase = AnimationPhase.Idle;
+            _currentScale = 1.0;
+            _startScale = 1.0;
+            _targetScale = 1.0;
+            _phaseDurationMs = 0.0;
+        }
+
+        public double Update(long nowMs)
+        {
+            if (_phase == AnimationPhase.Idle)
+            {
+                _currentScale = 1.0;
+                return _currentScale;
+            }
+
+            if (_phase == AnimationPhase.Growing)
+            {
+                double elapsed = Math.Max(0.0, nowMs - _phaseStartMs);
+                double t = _phaseDurationMs <= 0.0 ? 1.0 : Math.Min(1.0, elapsed / _phaseDurationMs);
+                double eased = EaseOutCubic(t);
+                _currentScale = _startScale + (_targetScale - _startScale) * eased;
+
+                if (t >= 1.0)
+                {
+                    _currentScale = _targetScale;
+                    _phase = AnimationPhase.Holding;
+                    _lastActivityMs = Math.Max(_lastActivityMs, nowMs);
+                }
+
+                return _currentScale;
+            }
+
+            if (_phase == AnimationPhase.Holding)
+            {
+                _currentScale = _targetScale;
+                if ((nowMs - _lastActivityMs) >= HoldDurationMs)
+                {
+                    _phase = AnimationPhase.Shrinking;
+                    _startScale = _currentScale;
+                    _targetScale = 1.0;
+                    _phaseStartMs = nowMs;
+                    _phaseDurationMs = ShrinkDurationMs;
+                }
+
+                return _currentScale;
+            }
+
+            // Shrinking
+            {
+                double elapsed = Math.Max(0.0, nowMs - _phaseStartMs);
+                double t = _phaseDurationMs <= 0.0 ? 1.0 : Math.Min(1.0, elapsed / _phaseDurationMs);
+                double eased = EaseInOutCubic(t);
+                _currentScale = _startScale + (1.0 - _startScale) * eased;
+
+                if (t >= 1.0)
+                {
+                    _currentScale = 1.0;
+                    _phase = AnimationPhase.Idle;
+                }
+
+                return _currentScale;
+            }
+        }
+
+        private static double EaseOutCubic(double t)
+        {
+            double inv = 1.0 - t;
+            return 1.0 - (inv * inv * inv);
+        }
+
+        private static double EaseInOutCubic(double t)
+        {
+            if (t < 0.5)
+            {
+                return 4.0 * t * t * t;
+            }
+
+            double k = -2.0 * t + 2.0;
+            return 1.0 - (k * k * k) / 2.0;
+        }
+    }
+}

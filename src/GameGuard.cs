@@ -1,0 +1,242 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace ShakeCursor
+{
+    public static class GameGuard
+    {
+        private static readonly HashSet<string> ShellWindowClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Progman",
+            "WorkerW",
+            "Shell_TrayWnd",
+            "Shell_SecondaryTrayWnd"
+        };
+
+        public static bool IsFullscreenRect(
+            int winLeft, int winTop, int winRight, int winBottom,
+            int monLeft, int monTop, int monRight, int monBottom,
+            int workLeft, int workTop, int workRight, int workBottom,
+            bool hasCaption)
+        {
+            const int tolerance = 2;
+            bool coversMonitor =
+                winLeft <= monLeft + tolerance &&
+                winTop <= monTop + tolerance &&
+                winRight >= monRight - tolerance &&
+                winBottom >= monBottom - tolerance;
+
+            if (!coversMonitor)
+            {
+                return false;
+            }
+
+            bool monitorHasTaskbar =
+                workLeft != monLeft ||
+                workTop != monTop ||
+                workRight != monRight ||
+                workBottom != monBottom;
+
+            return monitorHasTaskbar || !hasCaption;
+        }
+
+        public static bool IsProcessExcluded(string processName, IList<string> exclusions)
+        {
+            if (exclusions == null || exclusions.Count == 0)
+            {
+                return false;
+            }
+
+            string normalized = AppSettings.NormalizeProcessName(processName);
+            if (normalized.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < exclusions.Count; i++)
+            {
+                string entry = AppSettings.NormalizeProcessName(exclusions[i]);
+                if (string.Equals(normalized, entry, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static bool IsSystemCursorHidden()
+        {
+            NativeMethods.CURSORINFO info = new NativeMethods.CURSORINFO();
+            info.cbSize = Marshal.SizeOf(typeof(NativeMethods.CURSORINFO));
+            if (!NativeMethods.GetCursorInfo(ref info))
+            {
+                return false;
+            }
+
+            return (info.flags & NativeMethods.CURSOR_SHOWING) == 0;
+        }
+
+        public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor)
+        {
+            if (checkHiddenCursor && IsSystemCursorHidden())
+            {
+                return true;
+            }
+
+            if (settings == null)
+            {
+                return false;
+            }
+
+            IntPtr hwnd = NativeMethods.GetForegroundWindow();
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            uint pid = 0;
+            NativeMethods.GetWindowThreadProcessId(hwnd, out pid);
+            if (pid != 0 && pid == ownProcessId)
+            {
+                return false;
+            }
+
+            if (settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0 && pid != 0)
+            {
+                string exeName = TryGetProcessExecutableName(pid);
+                if (exeName != null && IsProcessExcluded(exeName, settings.ExcludedProcesses))
+                {
+                    return true;
+                }
+            }
+
+            if (settings.PauseInFullscreen)
+            {
+                if (IsNotificationStateFullscreen())
+                {
+                    return true;
+                }
+
+                if (IsForegroundWindowFullscreen(hwnd))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsNotificationStateFullscreen()
+        {
+            try
+            {
+                int state = 0;
+                int hr = NativeMethods.SHQueryUserNotificationState(out state);
+                if (hr == 0)
+                {
+                    // QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4
+                    return state == NativeMethods.QUNS_BUSY ||
+                           state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN ||
+                           state == NativeMethods.QUNS_PRESENTATION_MODE;
+                }
+            }
+            catch
+            {
+                // Ignore shell query failures
+            }
+
+            return false;
+        }
+
+        private static bool IsForegroundWindowFullscreen(IntPtr hwnd)
+        {
+            StringBuilder className = new StringBuilder(128);
+            int classLen = NativeMethods.GetClassName(hwnd, className, className.Capacity);
+            if (classLen > 0 && ShellWindowClasses.Contains(className.ToString()))
+            {
+                return false;
+            }
+
+            NativeMethods.RECT winRect;
+            int dwmHr = -1;
+            try
+            {
+                dwmHr = NativeMethods.DwmGetWindowAttribute(
+                    hwnd,
+                    NativeMethods.DWMWA_EXTENDED_FRAME_BOUNDS,
+                    out winRect,
+                    Marshal.SizeOf(typeof(NativeMethods.RECT)));
+            }
+            catch
+            {
+                winRect = new NativeMethods.RECT();
+            }
+
+            if (dwmHr != 0)
+            {
+                if (!NativeMethods.GetWindowRect(hwnd, out winRect))
+                {
+                    return false;
+                }
+            }
+
+            IntPtr monitor = NativeMethods.MonitorFromWindow(hwnd, NativeMethods.MONITOR_DEFAULTTONEAREST);
+            if (monitor == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            NativeMethods.MONITORINFO monitorInfo = new NativeMethods.MONITORINFO();
+            monitorInfo.cbSize = Marshal.SizeOf(typeof(NativeMethods.MONITORINFO));
+            if (!NativeMethods.GetMonitorInfo(monitor, ref monitorInfo))
+            {
+                return false;
+            }
+
+            long style = NativeMethods.GetWindowLongPtrCompat(hwnd, NativeMethods.GWL_STYLE);
+            bool hasCaption = (style & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION;
+
+            return IsFullscreenRect(
+                winRect.Left, winRect.Top, winRect.Right, winRect.Bottom,
+                monitorInfo.rcMonitor.Left, monitorInfo.rcMonitor.Top, monitorInfo.rcMonitor.Right, monitorInfo.rcMonitor.Bottom,
+                monitorInfo.rcWork.Left, monitorInfo.rcWork.Top, monitorInfo.rcWork.Right, monitorInfo.rcWork.Bottom,
+                hasCaption);
+        }
+
+        private static string TryGetProcessExecutableName(uint processId)
+        {
+            IntPtr hProcess = IntPtr.Zero;
+            try
+            {
+                hProcess = NativeMethods.OpenProcess(NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, processId);
+                if (hProcess == IntPtr.Zero)
+                {
+                    return null;
+                }
+
+                StringBuilder buffer = new StringBuilder(1024);
+                int size = buffer.Capacity;
+                if (NativeMethods.QueryFullProcessImageName(hProcess, 0, buffer, ref size) && size > 0)
+                {
+                    return buffer.ToString(0, size);
+                }
+
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (hProcess != IntPtr.Zero)
+                {
+                    NativeMethods.CloseHandle(hProcess);
+                }
+            }
+        }
+    }
+}

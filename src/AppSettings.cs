@@ -1,0 +1,303 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using Microsoft.Win32;
+
+namespace ShakeCursor
+{
+    [DataContract]
+    public class AppSettings
+    {
+        private const string AutoStartRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string AutoStartValueName = "ShakeCursor";
+
+        [DataMember]
+        public bool Enabled { get; set; }
+
+        [DataMember]
+        public bool AutoStart { get; set; }
+
+        [DataMember]
+        public bool PauseInFullscreen { get; set; }
+
+        [DataMember]
+        public int Sensitivity { get; set; }
+
+        [DataMember]
+        public double MaxScale { get; set; }
+
+        [DataMember]
+        public string CursorStyle { get; set; }
+
+        [DataMember]
+        public List<string> ExcludedProcesses { get; set; }
+
+        public AppSettings()
+        {
+            Enabled = true;
+            AutoStart = false;
+            PauseInFullscreen = true;
+            Sensitivity = 5;
+            MaxScale = 4.0;
+            CursorStyle = "Windows";
+            ExcludedProcesses = new List<string>();
+        }
+
+        public void Normalize()
+        {
+            if (Sensitivity < 1)
+            {
+                Sensitivity = 1;
+            }
+            else if (Sensitivity > 10)
+            {
+                Sensitivity = 10;
+            }
+
+            if (double.IsNaN(MaxScale) || double.IsInfinity(MaxScale))
+            {
+                MaxScale = 4.0;
+            }
+            else if (MaxScale < 2.0)
+            {
+                MaxScale = 2.0;
+            }
+            else if (MaxScale > 7.0)
+            {
+                MaxScale = 7.0;
+            }
+
+            if (!string.Equals(CursorStyle, "MacOS", StringComparison.OrdinalIgnoreCase))
+            {
+                CursorStyle = "Windows";
+            }
+            else
+            {
+                CursorStyle = "MacOS";
+            }
+
+            List<string> normalized = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (ExcludedProcesses != null)
+            {
+                for (int i = 0; i < ExcludedProcesses.Count; i++)
+                {
+                    string item = NormalizeProcessName(ExcludedProcesses[i]);
+                    if (item.Length > 0 && seen.Add(item))
+                    {
+                        normalized.Add(item);
+                    }
+                }
+            }
+
+            normalized.Sort(StringComparer.OrdinalIgnoreCase);
+            ExcludedProcesses = normalized;
+        }
+
+        public static string NormalizeProcessName(string raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return string.Empty;
+            }
+
+            string trimmed = raw.Trim().Trim('"');
+            if (trimmed.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            int slashIdx = trimmed.LastIndexOfAny(new char[] { '\\', '/' });
+            if (slashIdx >= 0 && slashIdx < trimmed.Length - 1)
+            {
+                trimmed = trimmed.Substring(slashIdx + 1);
+            }
+
+            trimmed = trimmed.Trim().ToLowerInvariant();
+            if (trimmed.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = trimmed + ".exe";
+            }
+
+            return trimmed;
+        }
+
+        public AppSettings Clone()
+        {
+            AppSettings copy = new AppSettings();
+            copy.Enabled = Enabled;
+            copy.AutoStart = AutoStart;
+            copy.PauseInFullscreen = PauseInFullscreen;
+            copy.Sensitivity = Sensitivity;
+            copy.MaxScale = MaxScale;
+            copy.CursorStyle = CursorStyle;
+            copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
+            copy.Normalize();
+            return copy;
+        }
+
+        public static string GetDefaultSettingsPath()
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            return Path.Combine(appData, "ShakeCursor", "settings.json");
+        }
+
+        public static AppSettings Load(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                {
+                    AppSettings defaults = new AppSettings();
+                    defaults.Normalize();
+                    return defaults;
+                }
+
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length == 0)
+                {
+                    AppSettings defaults = new AppSettings();
+                    defaults.Normalize();
+                    return defaults;
+                }
+
+                // Strip optional UTF-8 BOM in case user edited settings.json manually
+                int offset = 0;
+                if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                {
+                    offset = 3;
+                }
+
+                using (MemoryStream ms = new MemoryStream(bytes, offset, bytes.Length - offset))
+                {
+                    DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppSettings));
+                    AppSettings loaded = serializer.ReadObject(ms) as AppSettings;
+                    if (loaded == null)
+                    {
+                        loaded = new AppSettings();
+                    }
+                    loaded.Normalize();
+                    return loaded;
+                }
+            }
+            catch
+            {
+                AppSettings defaults = new AppSettings();
+                defaults.Normalize();
+                return defaults;
+            }
+        }
+
+        public static void Save(AppSettings settings, string path)
+        {
+            if (settings == null || string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            settings.Normalize();
+
+            string directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            string tempPath = path + ".tmp";
+            DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppSettings));
+
+            using (MemoryStream ms = new MemoryStream())
+            {
+                serializer.WriteObject(ms, settings);
+                File.WriteAllBytes(tempPath, ms.ToArray());
+            }
+
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Replace(tempPath, path, null);
+                }
+                else
+                {
+                    File.Move(tempPath, path);
+                }
+            }
+            catch
+            {
+                try
+                {
+                    File.Copy(tempPath, path, true);
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch
+                {
+                    // Ignore write races on shutdown
+                }
+            }
+        }
+
+        public static void ApplyAutoStart(bool enable, string exePath)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(AutoStartRegistryPath, true))
+                {
+                    if (key == null)
+                    {
+                        return;
+                    }
+
+                    if (enable && !string.IsNullOrEmpty(exePath))
+                    {
+                        key.SetValue(AutoStartValueName, "\"" + exePath + "\"", RegistryValueKind.String);
+                    }
+                    else
+                    {
+                        object existing = key.GetValue(AutoStartValueName);
+                        if (existing != null)
+                        {
+                            key.DeleteValue(AutoStartValueName, false);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Registry permissions or policy prevented update; keep app running.
+            }
+        }
+
+        public static bool IsAutoStartEnabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(AutoStartRegistryPath, false))
+                {
+                    if (key == null)
+                    {
+                        return false;
+                    }
+
+                    object value = key.GetValue(AutoStartValueName);
+                    return value != null && !string.IsNullOrWhiteSpace(value.ToString());
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+}

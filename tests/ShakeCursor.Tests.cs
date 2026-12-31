@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using ShakeCursor;
+
+namespace ShakeCursor.Tests
+{
+    internal static class Program
+    {
+        private static int _passed;
+        private static int _failed;
+
+        private static int Main()
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.WriteLine("Running ShakeCursor unit tests...");
+
+            Run("Test_GenuineHorizontalShake_Triggers", Test_GenuineHorizontalShake_Triggers);
+            Run("Test_GenuineDiagonalShake_Triggers", Test_GenuineDiagonalShake_Triggers);
+            Run("Test_NegativeMonitorCoordinates_Triggers", Test_NegativeMonitorCoordinates_Triggers);
+            Run("Test_FastStraightLineAcrossMonitors_DoesNotTrigger", Test_FastStraightLineAcrossMonitors_DoesNotTrigger);
+            Run("Test_SmallMicroJitter_DoesNotTrigger", Test_SmallMicroJitter_DoesNotTrigger);
+            Run("Test_SensitivityScaling_LowRequiresMoreMovementThanHigh", Test_SensitivityScaling_LowRequiresMoreMovementThanHigh);
+            Run("Test_IdleGapReset_DoesNotCreateFakeSegment", Test_IdleGapReset_DoesNotCreateFakeSegment);
+            Run("Test_Animation_GrowHoldShrinkLifecycle", Test_Animation_GrowHoldShrinkLifecycle);
+            Run("Test_Animation_ReshakeMidShrink_ReversesSmoothlyWithoutSnap", Test_Animation_ReshakeMidShrink_ReversesSmoothlyWithoutSnap);
+            Run("Test_Animation_DismissFastOnClick_CompletesIn100Ms", Test_Animation_DismissFastOnClick_CompletesIn100Ms);
+            Run("Test_Settings_SaveLoadRoundTrip_AndClamping", Test_Settings_SaveLoadRoundTrip_AndClamping);
+            Run("Test_Settings_CorruptFile_FallsBackToDefaults", Test_Settings_CorruptFile_FallsBackToDefaults);
+            Run("Test_Settings_ProcessNameNormalization", Test_Settings_ProcessNameNormalization);
+            Run("Test_GameGuard_FullscreenRect_DistinguishesMaximizedFromBorderless", Test_GameGuard_FullscreenRect_DistinguishesMaximizedFromBorderless);
+            Run("Test_GameGuard_ProcessExclusion_CaseInsensitive", Test_GameGuard_ProcessExclusion_CaseInsensitive);
+
+            Console.WriteLine();
+            Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
+            return _failed == 0 ? 0 : 1;
+        }
+
+        private static void Run(string name, Action test)
+        {
+            try
+            {
+                test();
+                _passed++;
+                Console.WriteLine("  [PASS] " + name);
+            }
+            catch (Exception ex)
+            {
+                _failed++;
+                Console.WriteLine("  [FAIL] " + name + ": " + ex.Message);
+            }
+        }
+
+        private static void AssertTrue(bool condition, string message)
+        {
+            if (!condition)
+            {
+                throw new Exception(message);
+            }
+        }
+
+        private static void AssertFalse(bool condition, string message)
+        {
+            if (condition)
+            {
+                throw new Exception(message);
+            }
+        }
+
+        private static void AssertEqual<T>(T expected, T actual, string message)
+        {
+            if (!EqualityComparer<T>.Default.Equals(expected, actual))
+            {
+                throw new Exception(string.Format("{0} (expected: {1}, actual: {2})", message, expected, actual));
+            }
+        }
+
+        private static bool FeedShake(ShakeDetector detector, double startX, double startY, double ampX, double ampY, int halfCycles, int stepMs, double dpiScale, int sensitivity)
+        {
+            long t = 1000;
+            bool triggered = false;
+            detector.Feed(startX, startY, dpiScale, t, sensitivity, false);
+            for (int c = 1; c <= halfCycles; c++)
+            {
+                double targetX = (c % 2 == 1) ? (startX + ampX) : startX;
+                double targetY = (c % 2 == 1) ? (startY + ampY) : startY;
+                int subSteps = 4;
+                double prevX = (c % 2 == 1) ? startX : (startX + ampX);
+                double prevY = (c % 2 == 1) ? startY : (startY + ampY);
+                for (int s = 1; s <= subSteps; s++)
+                {
+                    t += stepMs;
+                    double frac = s / (double)subSteps;
+                    double x = prevX + (targetX - prevX) * frac;
+                    double y = prevY + (targetY - prevY) * frac;
+                    ShakeResult res = detector.Feed(x, y, dpiScale, t, sensitivity, false);
+                    if (res.Triggered)
+                    {
+                        triggered = true;
+                    }
+                }
+            }
+
+            return triggered;
+        }
+
+        private static void Test_GenuineHorizontalShake_Triggers()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            bool triggered = FeedShake(detector, 960, 540, 140, 0, 5, 10, 1.0, 5);
+            AssertTrue(triggered, "Horizontal back-and-forth shake should trigger at sensitivity 5");
+        }
+
+        private static void Test_GenuineDiagonalShake_Triggers()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            bool triggered = FeedShake(detector, 500, 400, 110, 90, 5, 10, 1.0, 5);
+            AssertTrue(triggered, "Diagonal back-and-forth shake should trigger at sensitivity 5");
+        }
+
+        private static void Test_NegativeMonitorCoordinates_Triggers()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            bool triggered = FeedShake(detector, -1600, -300, 140, 0, 5, 10, 1.25, 5);
+            AssertTrue(triggered, "Shake on secondary monitor with negative coordinates should trigger");
+        }
+
+        private static void Test_FastStraightLineAcrossMonitors_DoesNotTrigger()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            long t = 1000;
+            bool triggered = false;
+            for (int x = 0; x <= 3840; x += 60)
+            {
+                ShakeResult res = detector.Feed(x, 540 + (x % 3 == 0 ? 5 : -5), 1.0, t, 10, false);
+                if (res.Triggered)
+                {
+                    triggered = true;
+                }
+                t += 8;
+            }
+            AssertFalse(triggered, "Fast straight-line sweep across monitors must not trigger even at sensitivity 10");
+        }
+
+        private static void Test_SmallMicroJitter_DoesNotTrigger()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            long t = 1000;
+            bool triggered = false;
+            for (int i = 0; i < 40; i++)
+            {
+                double x = 800 + (i % 2 == 0 ? -3.0 : 3.0);
+                double y = 500 + (i % 3 == 0 ? -2.0 : 2.0);
+                ShakeResult res = detector.Feed(x, y, 1.0, t, 10, false);
+                if (res.Triggered)
+                {
+                    triggered = true;
+                }
+                t += 8;
+            }
+            AssertFalse(triggered, "Small +-3px hand tremor must not trigger");
+        }
+
+        private static void Test_SensitivityScaling_LowRequiresMoreMovementThanHigh()
+        {
+            double lowThreshold = ShakeDetector.GetMinPathThreshold(1);
+            double midThreshold = ShakeDetector.GetMinPathThreshold(5);
+            double highThreshold = ShakeDetector.GetMinPathThreshold(10);
+            AssertTrue(lowThreshold > midThreshold && midThreshold > highThreshold, "Lower sensitivity must require larger path length");
+
+            ShakeDetector dLow = new ShakeDetector();
+            ShakeDetector dHigh = new ShakeDetector();
+            // 5 half-cycles of 80px => ~400px path (< 850 for sens 1, > 220 for sens 10)
+            bool lowTrig = FeedShake(dLow, 960, 540, 80, 0, 5, 10, 1.0, 1);
+            bool highTrig = FeedShake(dHigh, 960, 540, 80, 0, 5, 10, 1.0, 10);
+            AssertFalse(lowTrig, "Moderate shake must not trigger at sensitivity 1");
+            AssertTrue(highTrig, "Moderate shake must trigger at sensitivity 10");
+        }
+
+        private static void Test_IdleGapReset_DoesNotCreateFakeSegment()
+        {
+            ShakeDetector detector = new ShakeDetector();
+            detector.Feed(100, 100, 1.0, 1000, 10, false);
+            ShakeResult res1 = detector.Feed(1500, 100, 1.0, 2000, 10, false);
+            AssertFalse(res1.Triggered, "Jump after idle gap must reset anchor");
+            ShakeResult res2 = detector.Feed(100, 100, 1.0, 2010, 10, false);
+            AssertFalse(res2.Triggered, "Single segment after reset must not trigger");
+        }
+
+        private static void Test_Animation_GrowHoldShrinkLifecycle()
+        {
+            AnimationStateMachine anim = new AnimationStateMachine();
+            AssertEqual(AnimationPhase.Idle, anim.Phase, "Initial phase should be Idle");
+
+            anim.Trigger(0, 4.0);
+            AssertEqual(AnimationPhase.Growing, anim.Phase, "Phase after Trigger should be Growing");
+
+            double midGrow = anim.Update(60);
+            AssertTrue(midGrow > 1.0 && midGrow < 4.0, "Mid-grow scale should interpolate smoothly");
+
+            double doneGrow = anim.Update(120);
+            AssertEqual(4.0, doneGrow, "Scale at end of grow should match target");
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Phase at end of grow should be Holding");
+
+            // Sustain extends hold
+            anim.Sustain(400);
+            anim.Update(800);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Sustain should keep animation holding");
+
+            // Hold expires after 450ms from last activity (400 + 450 = 850)
+            anim.Update(860);
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Phase should transition to Shrinking after hold expires");
+
+            double midShrink = anim.Update(970);
+            AssertTrue(midShrink > 1.0 && midShrink < 4.0, "Mid-shrink scale should interpolate smoothly");
+
+            double done = anim.Update(1090);
+            AssertEqual(1.0, done, "Scale should return to 1.0");
+            AssertEqual(AnimationPhase.Idle, anim.Phase, "Phase should return to Idle");
+        }
+
+        private static void Test_Animation_ReshakeMidShrink_ReversesSmoothlyWithoutSnap()
+        {
+            AnimationStateMachine anim = new AnimationStateMachine();
+            anim.Trigger(0, 4.0);
+            anim.Update(120);
+            anim.Update(600); // enters Shrinking
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Should be shrinking");
+
+            double scaleBeforeReshake = anim.Update(710);
+            AssertTrue(scaleBeforeReshake > 1.2 && scaleBeforeReshake < 3.8, "Should be mid-shrink");
+
+            anim.Trigger(710, 4.0);
+            AssertEqual(AnimationPhase.Growing, anim.Phase, "Re-shake should return to Growing");
+            AssertTrue(Math.Abs(anim.CurrentScale - scaleBeforeReshake) < 0.001, "Re-shake must NOT snap back to 1.0");
+
+            double nextScale = anim.Update(730);
+            AssertTrue(nextScale >= scaleBeforeReshake, "Scale must grow smoothly upward from current scale");
+        }
+
+        private static void Test_Animation_DismissFastOnClick_CompletesIn100Ms()
+        {
+            AnimationStateMachine anim = new AnimationStateMachine();
+            anim.Trigger(0, 4.0);
+            anim.Update(120);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Should be holding");
+
+            anim.DismissFast(200);
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Fast dismiss should enter Shrinking");
+
+            double halfway = anim.Update(250);
+            AssertTrue(halfway > 1.0 && halfway < 4.0, "Should be halfway through fast shrink");
+
+            double finished = anim.Update(300);
+            AssertEqual(1.0, finished, "Fast shrink should finish in 100ms");
+            AssertEqual(AnimationPhase.Idle, anim.Phase, "Phase should be Idle after fast shrink");
+        }
+
+        private static void Test_Settings_SaveLoadRoundTrip_AndClamping()
+        {
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_test_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                AppSettings s = new AppSettings();
+                s.Enabled = false;
+                s.AutoStart = true;
+                s.PauseInFullscreen = false;
+                s.Sensitivity = 99;
+                s.MaxScale = 12.5;
+                s.CursorStyle = "MacOS";
+                s.ExcludedProcesses.Add(@"C:\Games\CS2\cs2.exe");
+                s.ExcludedProcesses.Add("Dota2");
+                s.ExcludedProcesses.Add("dota2.exe");
+
+                AppSettings.Save(s, tempFile);
+                AppSettings loaded = AppSettings.Load(tempFile);
+
+                AssertFalse(loaded.Enabled, "Enabled round-trip");
+                AssertTrue(loaded.AutoStart, "AutoStart round-trip");
+                AssertFalse(loaded.PauseInFullscreen, "PauseInFullscreen round-trip");
+                AssertEqual(10, loaded.Sensitivity, "Sensitivity should clamp to 10");
+                AssertEqual(7.0, loaded.MaxScale, "MaxScale should clamp to 7.0");
+                AssertEqual("MacOS", loaded.CursorStyle, "CursorStyle round-trip");
+                AssertEqual(2, loaded.ExcludedProcesses.Count, "Duplicate process names should be deduplicated");
+                AssertEqual("cs2.exe", loaded.ExcludedProcesses[0], "Process name normalized and sorted");
+                AssertEqual("dota2.exe", loaded.ExcludedProcesses[1], "Process extension appended");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        private static void Test_Settings_CorruptFile_FallsBackToDefaults()
+        {
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_corrupt_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(tempFile, "{ not valid json !!!", Encoding.UTF8);
+                AppSettings loaded = AppSettings.Load(tempFile);
+                AssertTrue(loaded.Enabled, "Default Enabled should be true");
+                AssertEqual(5, loaded.Sensitivity, "Default Sensitivity should be 5");
+                AssertEqual(4.0, loaded.MaxScale, "Default MaxScale should be 4.0");
+                AssertEqual("Windows", loaded.CursorStyle, "Default CursorStyle should be Windows");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        private static void Test_Settings_ProcessNameNormalization()
+        {
+            AssertEqual("valorant.exe", AppSettings.NormalizeProcessName("  VALORANT  "), "Uppercase bare name");
+            AssertEqual("game.exe", AppSettings.NormalizeProcessName("\"C:\\Program Files\\Game\\Game.EXE\""), "Quoted full path");
+            AssertEqual(string.Empty, AppSettings.NormalizeProcessName("   "), "Whitespace only");
+        }
+
+        private static void Test_GameGuard_FullscreenRect_DistinguishesMaximizedFromBorderless()
+        {
+            // Maximized window with taskbar on primary monitor (work area smaller than monitor) -> NOT fullscreen
+            bool maxWithTaskbar = GameGuard.IsFullscreenRect(
+                0, 0, 1920, 1032,
+                0, 0, 1920, 1080,
+                0, 0, 1920, 1032,
+                true);
+            AssertFalse(maxWithTaskbar, "Maximized window respecting taskbar must NOT be fullscreen");
+
+            // Borderless fullscreen game covering taskbar on primary monitor -> IS fullscreen
+            bool borderlessPrimary = GameGuard.IsFullscreenRect(
+                0, 0, 1920, 1080,
+                0, 0, 1920, 1080,
+                0, 0, 1920, 1032,
+                false);
+            AssertTrue(borderlessPrimary, "Borderless fullscreen covering taskbar MUST be fullscreen");
+
+            // Maximized normal app WITH WS_CAPTION on a secondary monitor with NO taskbar -> NOT fullscreen
+            bool maxOnTaskbarlessMonitor = GameGuard.IsFullscreenRect(
+                -1920, 0, 0, 1080,
+                -1920, 0, 0, 1080,
+                -1920, 0, 0, 1080,
+                true);
+            AssertFalse(maxOnTaskbarlessMonitor, "Normal maximized window with caption on taskbar-less monitor must NOT be fullscreen");
+
+            // Borderless game WITHOUT WS_CAPTION on taskbar-less secondary monitor -> IS fullscreen
+            bool borderlessOnTaskbarlessMonitor = GameGuard.IsFullscreenRect(
+                -1920, 0, 0, 1080,
+                -1920, 0, 0, 1080,
+                -1920, 0, 0, 1080,
+                false);
+            AssertTrue(borderlessOnTaskbarlessMonitor, "Borderless game without caption on taskbar-less monitor MUST be fullscreen");
+        }
+
+        private static void Test_GameGuard_ProcessExclusion_CaseInsensitive()
+        {
+            List<string> list = new List<string> { "cs2.exe", "Dota2" };
+            AssertTrue(GameGuard.IsProcessExcluded("CS2.EXE", list), "Exact case-insensitive match");
+            AssertTrue(GameGuard.IsProcessExcluded(@"D:\Steam\dota2.exe", list), "Full path match without .exe in list");
+            AssertFalse(GameGuard.IsProcessExcluded("explorer.exe", list), "Unlisted process should not match");
+        }
+    }
+}
