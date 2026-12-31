@@ -27,7 +27,7 @@ namespace ShakeCursor.Tests
             Run("Test_IdleGapReset_DoesNotCreateFakeSegment", Test_IdleGapReset_DoesNotCreateFakeSegment);
             Run("Test_Animation_GrowHoldShrinkLifecycle", Test_Animation_GrowHoldShrinkLifecycle);
             Run("Test_Animation_ReshakeMidShrink_ReversesSmoothlyWithoutSnap", Test_Animation_ReshakeMidShrink_ReversesSmoothlyWithoutSnap);
-            Run("Test_Animation_DismissFastOnClick_CompletesIn100Ms", Test_Animation_DismissFastOnClick_CompletesIn100Ms);
+            Run("Test_Animation_DismissFastOnClick_SmoothEaseOut", Test_Animation_DismissFastOnClick_SmoothEaseOut);
             Run("Test_Settings_SaveLoadRoundTrip_AndClamping", Test_Settings_SaveLoadRoundTrip_AndClamping);
             Run("Test_Settings_CorruptFile_FallsBackToDefaults", Test_Settings_CorruptFile_FallsBackToDefaults);
             Run("Test_Settings_ProcessNameNormalization", Test_Settings_ProcessNameNormalization);
@@ -264,7 +264,7 @@ namespace ShakeCursor.Tests
             AssertTrue(nextScale >= scaleBeforeReshake, "Scale must grow smoothly upward from current scale");
         }
 
-        private static void Test_Animation_DismissFastOnClick_CompletesIn100Ms()
+        private static void Test_Animation_DismissFastOnClick_SmoothEaseOut()
         {
             AnimationStateMachine anim = new AnimationStateMachine();
             anim.Trigger(0, 4.0);
@@ -274,12 +274,16 @@ namespace ShakeCursor.Tests
             anim.DismissFast(200);
             AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Fast dismiss should enter Shrinking");
 
-            double halfway = anim.Update(250);
-            AssertTrue(halfway > 1.0 && halfway < 4.0, "Should be halfway through fast shrink");
+            // Ease-out responds immediately on first frames (no ease-in stall)
+            double early = anim.Update(225);
+            AssertTrue(early < 3.0, "Ease-out click dismiss should start shrinking immediately");
 
-            double finished = anim.Update(300);
-            AssertEqual(1.0, finished, "Fast shrink should finish in 100ms");
-            AssertEqual(AnimationPhase.Idle, anim.Phase, "Phase should be Idle after fast shrink");
+            double mid = anim.Update(285);
+            AssertTrue(mid > 1.0 && mid < early, "Should glide smoothly mid-way");
+
+            double finished = anim.Update(370);
+            AssertEqual(1.0, finished, "Smooth click shrink should finish in 170ms");
+            AssertEqual(AnimationPhase.Idle, anim.Phase, "Phase should be Idle after smooth click shrink");
         }
 
         private static void Test_Settings_SaveLoadRoundTrip_AndClamping()

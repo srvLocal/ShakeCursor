@@ -40,6 +40,8 @@ namespace ShakeCursor
         public const int ULW_ALPHA = 0x00000002;
         public const byte AC_SRC_OVER = 0x00;
         public const byte AC_SRC_ALPHA = 0x01;
+        public const uint DIB_RGB_COLORS = 0;
+        public const uint BI_RGB = 0;
 
         public const uint RIDEV_INPUTSINK = 0x00000100;
         public const uint RIDEV_REMOVE = 0x00000001;
@@ -113,13 +115,29 @@ namespace ShakeCursor
             public int Bottom;
         }
 
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        [StructLayout(LayoutKind.Sequential)]
         public struct BLENDFUNCTION
         {
             public byte BlendOp;
             public byte BlendFlags;
             public byte SourceConstantAlpha;
             public byte AlphaFormat;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct BITMAPINFOHEADER
+        {
+            public uint biSize;
+            public int biWidth;
+            public int biHeight;
+            public ushort biPlanes;
+            public ushort biBitCount;
+            public uint biCompression;
+            public uint biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public uint biClrUsed;
+            public uint biClrImportant;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -322,6 +340,15 @@ namespace ShakeCursor
 
         [DllImport("gdi32.dll", SetLastError = true)]
         public static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        public static extern IntPtr CreateDIBSection(
+            IntPtr hdc,
+            ref BITMAPINFOHEADER pbmi,
+            uint iUsage,
+            out IntPtr ppvBits,
+            IntPtr hSection,
+            uint dwOffset);
 
         [DllImport("shcore.dll")]
         public static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);

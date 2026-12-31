@@ -59,27 +59,21 @@ namespace ShakeCursor
             {
                 path.AddPolygon(pts);
 
-                // Smooth layered drop shadow
+                // Streamlined 2-pass soft drop shadow (crisp macOS depth at ~1/3 the GDI+ cost)
                 float shadowX = Math.Max(0.4f, heightPx * 0.012f);
                 float shadowY = Math.Max(1.0f, heightPx * 0.032f);
-                int[] alphas = new int[] { 14, 22, 32 };
-                float[] spreads = new float[] { heightPx * 0.095f, heightPx * 0.056f, heightPx * 0.026f };
-
-                for (int i = 0; i < alphas.Length; i++)
+                GraphicsState shadowState = g.Save();
+                g.TranslateTransform(shadowX, shadowY);
+                using (Pen softShadowPen = new Pen(Color.FromArgb(26, 0, 0, 0), heightPx * 0.085f))
                 {
-                    GraphicsState state = g.Save();
-                    g.TranslateTransform(shadowX, shadowY);
-                    using (Pen shadowPen = new Pen(Color.FromArgb(alphas[i], 0, 0, 0), spreads[i]))
-                    {
-                        shadowPen.LineJoin = LineJoin.Round;
-                        g.DrawPath(shadowPen, path);
-                    }
-                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(alphas[i] + 8, 0, 0, 0)))
-                    {
-                        g.FillPath(shadowBrush, path);
-                    }
-                    g.Restore(state);
+                    softShadowPen.LineJoin = LineJoin.Round;
+                    g.DrawPath(softShadowPen, path);
                 }
+                using (SolidBrush tightShadowFill = new SolidBrush(Color.FromArgb(46, 0, 0, 0)))
+                {
+                    g.FillPath(tightShadowFill, path);
+                }
+                g.Restore(shadowState);
 
                 if (isMacOs)
                 {

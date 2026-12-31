@@ -15,7 +15,7 @@ namespace ShakeCursor
         public const double GrowDurationMs = 120.0;
         public const double HoldDurationMs = 450.0;
         public const double ShrinkDurationMs = 220.0;
-        public const double FastShrinkDurationMs = 100.0;
+        public const double FastShrinkDurationMs = 170.0;
         public const double PulseDurationMs = 360.0;
 
         private AnimationPhase _phase;
@@ -25,6 +25,7 @@ namespace ShakeCursor
         private long _phaseStartMs;
         private double _phaseDurationMs;
         private double _holdDurationMs = HoldDurationMs;
+        private bool _useEaseOutShrink;
         private long _lastActivityMs;
         private long _pulseStartMs = -10000;
         private double _pulseProgress = 1.0;
@@ -136,11 +137,13 @@ namespace ShakeCursor
         {
             if (_phase == AnimationPhase.Growing || _phase == AnimationPhase.Holding)
             {
+                double spanFrac = Math.Max(0.55, Math.Min(1.0, (_currentScale - 1.0) / 2.5));
                 _phase = AnimationPhase.Shrinking;
                 _startScale = _currentScale;
                 _targetScale = 1.0;
                 _phaseStartMs = nowMs;
-                _phaseDurationMs = FastShrinkDurationMs;
+                _phaseDurationMs = FastShrinkDurationMs * spanFrac;
+                _useEaseOutShrink = true;
             }
         }
 
@@ -151,6 +154,7 @@ namespace ShakeCursor
             _startScale = 1.0;
             _targetScale = 1.0;
             _phaseDurationMs = 0.0;
+            _useEaseOutShrink = false;
             _pulseProgress = 1.0;
         }
 
@@ -200,6 +204,7 @@ namespace ShakeCursor
                     _targetScale = 1.0;
                     _phaseStartMs = nowMs;
                     _phaseDurationMs = ShrinkDurationMs;
+                    _useEaseOutShrink = false;
                 }
 
                 return _currentScale;
@@ -209,7 +214,7 @@ namespace ShakeCursor
             {
                 double elapsed = Math.Max(0.0, nowMs - _phaseStartMs);
                 double t = _phaseDurationMs <= 0.0 ? 1.0 : Math.Min(1.0, elapsed / _phaseDurationMs);
-                double eased = EaseInOutCubic(t);
+                double eased = _useEaseOutShrink ? EaseOutCubic(t) : EaseInOutCubic(t);
                 _currentScale = _startScale + (1.0 - _startScale) * eased;
 
                 if (t >= 1.0)

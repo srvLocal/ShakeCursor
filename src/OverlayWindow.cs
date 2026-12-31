@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace ShakeCursor
@@ -9,7 +10,13 @@ namespace ShakeCursor
     {
         private const double BaseCursorLogicalHeight = 32.0;
 
-        private Bitmap _cachedBitmap;
+        // Persistent top-down 32-bit premultiplied ARGB DIBSection surface
+        // Eliminates per-frame GetHbitmap() / CreateCompatibleDC() / DeleteObject() overhead.
+        private IntPtr _memDc;
+        private IntPtr _hDib;
+        private IntPtr _oldBitmap;
+        private IntPtr _dibBits;
+        private Bitmap _dibBitmap;
         private int _cachedWidth;
         private int _cachedHeight;
         private bool _isVisible;
@@ -39,6 +46,74 @@ namespace ShakeCursor
 
             CreateHandle(cp);
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
+        }
+
+        private bool EnsureSurface(int width, int height)
+        {
+            if (_dibBitmap != null && _memDc != IntPtr.Zero && _hDib != IntPtr.Zero &&
+                _cachedWidth == width && _cachedHeight == height)
+            {
+                return true;
+            }
+
+            DisposeCachedBitmap();
+
+            IntPtr screenDc = IntPtr.Zero;
+            try
+            {
+                screenDc = NativeMethods.GetDC(IntPtr.Zero);
+                if (screenDc == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                _memDc = NativeMethods.CreateCompatibleDC(screenDc);
+                if (_memDc == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                NativeMethods.BITMAPINFOHEADER bmi = new NativeMethods.BITMAPINFOHEADER();
+                bmi.biSize = (uint)Marshal.SizeOf(typeof(NativeMethods.BITMAPINFOHEADER));
+                bmi.biWidth = width;
+                // Negative height creates a top-down DIB matching GDI+ Bitmap coordinates
+                bmi.biHeight = -height;
+                bmi.biPlanes = 1;
+                bmi.biBitCount = 32;
+                bmi.biCompression = NativeMethods.BI_RGB;
+
+                _hDib = NativeMethods.CreateDIBSection(
+                    _memDc,
+                    ref bmi,
+                    NativeMethods.DIB_RGB_COLORS,
+                    out _dibBits,
+                    IntPtr.Zero,
+                    0);
+
+                if (_hDib == IntPtr.Zero || _dibBits == IntPtr.Zero)
+                {
+                    DisposeCachedBitmap();
+                    return false;
+                }
+
+                _oldBitmap = NativeMethods.SelectObject(_memDc, _hDib);
+                _dibBitmap = new Bitmap(width, height, width * 4, PixelFormat.Format32bppPArgb, _dibBits);
+                _cachedWidth = width;
+                _cachedHeight = height;
+                return true;
+            }
+            catch
+            {
+                DisposeCachedBitmap();
+                return false;
+            }
+            finally
+            {
+                if (screenDc != IntPtr.Zero)
+                {
+                    NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+                }
+            }
         }
 
         public void RenderFrame(
@@ -108,19 +183,24 @@ namespace ShakeCursor
                 requiredHeight = padTop + padBottom;
             }
 
-            int targetWidth = ((requiredWidth + 63) / 64) * 64;
-            int targetHeight = ((requiredHeight + 63) / 64) * 64;
+            int targetWidth = Math.Max(64, ((requiredWidth + 63) / 64) * 64);
+            int targetHeight = Math.Max(64, ((requiredHeight + 63) / 64) * 64);
 
-            if (_cachedBitmap == null || _cachedWidth < requiredWidth || _cachedHeight < requiredHeight ||
+            int allocWidth = _cachedWidth;
+            int allocHeight = _cachedHeight;
+            if (_dibBitmap == null || _cachedWidth < requiredWidth || _cachedHeight < requiredHeight ||
                 _cachedWidth > targetWidth + 128 || _cachedHeight > targetHeight + 128)
             {
-                DisposeCachedBitmap();
-                _cachedWidth = Math.Max(64, targetWidth);
-                _cachedHeight = Math.Max(64, targetHeight);
-                _cachedBitmap = new Bitmap(_cachedWidth, _cachedHeight, PixelFormat.Format32bppPArgb);
+                allocWidth = targetWidth;
+                allocHeight = targetHeight;
             }
 
-            using (Graphics g = Graphics.FromImage(_cachedBitmap))
+            if (!EnsureSurface(allocWidth, allocHeight))
+            {
+                return;
+            }
+
+            using (Graphics g = Graphics.FromImage(_dibBitmap))
             {
                 g.Clear(Color.Transparent);
                 if (drawRing)
@@ -139,10 +219,6 @@ namespace ShakeCursor
             }
 
             IntPtr screenDc = IntPtr.Zero;
-            IntPtr memDc = IntPtr.Zero;
-            IntPtr hBitmap = IntPtr.Zero;
-            IntPtr oldBitmap = IntPtr.Zero;
-
             try
             {
                 screenDc = NativeMethods.GetDC(IntPtr.Zero);
@@ -150,15 +226,6 @@ namespace ShakeCursor
                 {
                     return;
                 }
-
-                memDc = NativeMethods.CreateCompatibleDC(screenDc);
-                if (memDc == IntPtr.Zero)
-                {
-                    return;
-                }
-
-                hBitmap = _cachedBitmap.GetHbitmap(Color.FromArgb(0));
-                oldBitmap = NativeMethods.SelectObject(memDc, hBitmap);
 
                 NativeMethods.POINT dstPoint = new NativeMethods.POINT(cursorX - padLeft, cursorY - padTop);
                 NativeMethods.SIZE size = new NativeMethods.SIZE(_cachedWidth, _cachedHeight);
@@ -175,7 +242,7 @@ namespace ShakeCursor
                     screenDc,
                     ref dstPoint,
                     ref size,
-                    memDc,
+                    _memDc,
                     ref srcPoint,
                     0,
                     ref blend,
@@ -183,18 +250,6 @@ namespace ShakeCursor
             }
             finally
             {
-                if (oldBitmap != IntPtr.Zero && memDc != IntPtr.Zero)
-                {
-                    NativeMethods.SelectObject(memDc, oldBitmap);
-                }
-                if (hBitmap != IntPtr.Zero)
-                {
-                    NativeMethods.DeleteObject(hBitmap);
-                }
-                if (memDc != IntPtr.Zero)
-                {
-                    NativeMethods.DeleteDC(memDc);
-                }
                 if (screenDc != IntPtr.Zero)
                 {
                     NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
@@ -235,11 +290,32 @@ namespace ShakeCursor
 
         private void DisposeCachedBitmap()
         {
-            if (_cachedBitmap != null)
+            // Dispose managed Bitmap wrapper BEFORE releasing the underlying DIB section
+            if (_dibBitmap != null)
             {
-                _cachedBitmap.Dispose();
-                _cachedBitmap = null;
+                _dibBitmap.Dispose();
+                _dibBitmap = null;
             }
+
+            if (_oldBitmap != IntPtr.Zero && _memDc != IntPtr.Zero)
+            {
+                NativeMethods.SelectObject(_memDc, _oldBitmap);
+                _oldBitmap = IntPtr.Zero;
+            }
+
+            if (_hDib != IntPtr.Zero)
+            {
+                NativeMethods.DeleteObject(_hDib);
+                _hDib = IntPtr.Zero;
+            }
+
+            if (_memDc != IntPtr.Zero)
+            {
+                NativeMethods.DeleteDC(_memDc);
+                _memDc = IntPtr.Zero;
+            }
+
+            _dibBits = IntPtr.Zero;
             _cachedWidth = 0;
             _cachedHeight = 0;
         }
