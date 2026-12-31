@@ -1313,9 +1313,10 @@ namespace ShakeCursor
             int textX = (int)stage.Right + 13;
             int textW = Math.Max(10, Width - textX - 12);
 
-            using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
+            using (Font titleFont = new Font("Segoe UI", 9.2F, FontStyle.Bold))
             {
-                Rectangle titleRect = new Rectangle(textX, 13, textW, 20);
+                int midY = Height / 2;
+                Rectangle titleRect = new Rectangle(textX, midY - 19, textW, 20);
                 TextRenderer.DrawText(
                     g,
                     _title,
@@ -1325,9 +1326,10 @@ namespace ShakeCursor
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            using (Font subFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
+            using (Font subFont = new Font("Segoe UI", 8.1F, FontStyle.Regular))
             {
-                Rectangle subRect = new Rectangle(textX, 32, textW, 18);
+                int midY = Height / 2;
+                Rectangle subRect = new Rectangle(textX, midY + 1, textW, 18);
                 TextRenderer.DrawText(
                     g,
                     _subtitle,
@@ -3086,11 +3088,11 @@ namespace ShakeCursor
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = theme.CardBg;
-            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 34);
+            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 46);
             Cursor = Cursors.Hand;
 
             _toggle = new ToggleSwitch(theme);
-            _toggle.Location = new Point(Width - _toggle.Width - 14, (Height - _toggle.Height) / 2);
+            _toggle.Location = new Point(Width - _toggle.Width - 16, (Height - _toggle.Height) / 2);
             _toggle.Anchor = AnchorStyles.Right;
             Controls.Add(_toggle);
         }
@@ -3100,7 +3102,7 @@ namespace ShakeCursor
             base.OnResize(e);
             if (_toggle != null)
             {
-                _toggle.Location = new Point(Width - _toggle.Width - 14, (Height - _toggle.Height) / 2);
+                _toggle.Location = new Point(Width - _toggle.Width - 16, (Height - _toggle.Height) / 2);
             }
         }
 
@@ -3147,9 +3149,10 @@ namespace ShakeCursor
                 }
             }
 
-            // Left 24x24 rounded vector icon tile
-            float tileSize = 24.0f;
-            float tx = 14.0f;
+            // Left rounded vector icon tile
+            bool hasSubtitle = !string.IsNullOrEmpty(_subtitle);
+            float tileSize = hasSubtitle ? 28.0f : 24.0f;
+            float tx = hasSubtitle ? 16.0f : 14.0f;
             float ty = (Height - tileSize) / 2.0f;
             RectangleF tileRect = new RectangleF(tx, ty, tileSize, tileSize);
             using (GraphicsPath tp = ThemePalette.CreateRoundedRectPath(tileRect.X, tileRect.Y, tileRect.Width, tileRect.Height, 7.0f))
@@ -3170,10 +3173,10 @@ namespace ShakeCursor
 
             DrawIconGlyph(g, tx + tileSize / 2.0f, ty + tileSize / 2.0f, _hovered ? _theme.TextPrimary : _theme.TextSecondary);
 
-            int textX = 52;
-            int textW = Math.Max(40, _toggle.Left - textX - 10);
+            int textX = hasSubtitle ? 56 : 52;
+            int textW = Math.Max(40, _toggle.Left - textX - 12);
 
-            if (string.IsNullOrEmpty(_subtitle))
+            if (!hasSubtitle)
             {
                 using (Font f = new Font("Segoe UI", 9.1F, FontStyle.Regular))
                 {
@@ -3188,23 +3191,23 @@ namespace ShakeCursor
             }
             else
             {
-                using (Font tf = new Font("Segoe UI", 8.8F, FontStyle.Regular))
+                using (Font tf = new Font("Segoe UI", 9.1F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _title,
                         tf,
-                        new Rectangle(textX, 2, textW, 16),
+                        new Rectangle(textX, 5, textW, 19),
                         _theme.TextPrimary,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
-                using (Font sf = new Font("Segoe UI", 7.5F, FontStyle.Regular))
+                using (Font sf = new Font("Segoe UI", 8.0F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _subtitle,
                         sf,
-                        new Rectangle(textX, 17, textW, 14),
+                        new Rectangle(textX, 24, textW, 16),
                         _theme.TextMuted,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
@@ -3214,7 +3217,7 @@ namespace ShakeCursor
             {
                 using (Pen div = new Pen(_theme.Divider, 1.0f))
                 {
-                    g.DrawLine(div, textX, Height - 1, Width - 16, Height - 1);
+                    g.DrawLine(div, textX, Height - 1, Width - 18, Height - 1);
                 }
             }
         }

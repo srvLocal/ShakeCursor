@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.2-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.2" />
+    <img src="https://img.shields.io/badge/Release-v1.7.3-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.3" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
@@ -20,7 +20,7 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.2</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.3</strong></a>
 </p>
 
 ---

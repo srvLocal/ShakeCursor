@@ -206,33 +206,33 @@ namespace ShakeCursor
 
         private void ReflowLayout()
         {
-            int pad = 16;
-            int y = 14 + 54;
+            int pad = 20;
+            int y = 16 + 64;
             if (_updateBanner.Visible)
             {
                 _updateBanner.Location = new Point(pad, y);
-                y += _updateBanner.Height + 10;
+                y += _updateBanner.Height + 12;
             }
 
             _tabBar.Location = new Point(pad, y);
-            y += _tabBar.Height + 10;
+            y += _tabBar.Height + 14;
 
             _tabGeneral.Location = new Point(pad, y);
             _tabAppearance.Location = new Point(pad, y);
             _tabGames.Location = new Point(pad, y);
-            y += _tabGeneral.Height + 12;
+            y += _tabGeneral.Height + 14;
 
             _footerDivider.Location = new Point(pad, y);
             _footerDivider.Size = new Size(ClientSize.Width - pad * 2, 1);
-            y += 10;
+            y += 12;
 
-            _lblAuthor.Location = new Point(pad + 2, y + 1);
-            _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _lblAuthor.Location = new Point(pad + 2, y + 2);
+            _lblUpdates.Location = new Point(pad + 2, y + 19);
             PositionFooterLinks();
-            _btnClose.Location = new Point(ClientSize.Width - pad - 96, y);
-            _btnPreview.Location = new Point(_btnClose.Left - 158, y);
+            _btnClose.Location = new Point(ClientSize.Width - pad - 100, y);
+            _btnPreview.Location = new Point(_btnClose.Left - 166, y);
 
-            ClientSize = new Size(560, y + 34 + pad);
+            ClientSize = new Size(600, y + 36 + 18);
         }
 
         protected override void Dispose(bool disposing)
@@ -323,42 +323,42 @@ namespace ShakeCursor
             Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
             BackColor = _theme.WindowBg;
             ForeColor = _theme.TextPrimary;
-            ClientSize = new Size(560, 558);
+            ClientSize = new Size(600, 682);
 
-            int pad = 16;
+            int pad = 20;
             int cardW = ClientSize.Width - pad * 2;
-            int y = 14;
+            int y = 16;
 
             _headerTip = new ToolTip();
 
             // Header
             Panel headerBadge = new Panel();
             headerBadge.Location = new Point(pad, y + 1);
-            headerBadge.Size = new Size(42, 42);
+            headerBadge.Size = new Size(44, 44);
             headerBadge.BackColor = Color.Transparent;
             headerBadge.Paint += OnHeaderBadgePaint;
             Controls.Add(headerBadge);
 
             Label lblTitle = new Label();
             lblTitle.Text = "ShakeCursor";
-            lblTitle.Font = new Font("Segoe UI", 15.0F, FontStyle.Bold);
+            lblTitle.Font = new Font("Segoe UI", 15.5F, FontStyle.Bold);
             lblTitle.ForeColor = _theme.TextPrimary;
             lblTitle.BackColor = Color.Transparent;
             lblTitle.AutoSize = true;
-            lblTitle.Location = new Point(pad + 54, y - 2);
+            lblTitle.Location = new Point(pad + 56, y - 2);
             Controls.Add(lblTitle);
 
             Label lblSubtitle = new Label();
             lblSubtitle.Text = Localizer.T("app.subtitle");
-            lblSubtitle.Font = new Font("Segoe UI", 8.8F, FontStyle.Regular);
+            lblSubtitle.Font = new Font("Segoe UI", 8.9F, FontStyle.Regular);
             lblSubtitle.ForeColor = _theme.TextSecondary;
             lblSubtitle.BackColor = Color.Transparent;
             lblSubtitle.AutoSize = true;
-            lblSubtitle.Location = new Point(pad + 55, y + 26);
+            lblSubtitle.Location = new Point(pad + 57, y + 27);
             Controls.Add(lblSubtitle);
 
             _statusPill = new StatusPillButton(_theme);
-            _statusPill.Location = new Point(ClientSize.Width - pad - _statusPill.Width, y + 7);
+            _statusPill.Location = new Point(ClientSize.Width - pad - _statusPill.Width, y + 9);
             _statusPill.Click += delegate
             {
                 Action handler = TogglePauseRequested;
@@ -370,7 +370,7 @@ namespace ShakeCursor
             Controls.Add(_statusPill);
 
             _langPill = new LanguagePillButton(_theme);
-            _langPill.Location = new Point(_statusPill.Left - _langPill.Width - 6, y + 7);
+            _langPill.Location = new Point(_statusPill.Left - _langPill.Width - 8, y + 9);
             _langPill.Click += delegate
             {
                 string next = _langPill.NextSetting();
@@ -383,7 +383,7 @@ namespace ShakeCursor
             Controls.Add(_langPill);
 
             _themePill = new ThemePillButton(_theme);
-            _themePill.Location = new Point(_langPill.Left - _themePill.Width - 6, y + 7);
+            _themePill.Location = new Point(_langPill.Left - _themePill.Width - 8, y + 9);
             _themePill.Click += delegate
             {
                 string next = _themePill.NextSetting();
@@ -397,11 +397,11 @@ namespace ShakeCursor
             };
             Controls.Add(_themePill);
 
-            y += 54;
+            y += 64;
 
             _updateBanner = new UpdateBannerControl(_theme);
             _updateBanner.Location = new Point(pad, y);
-            _updateBanner.Size = new Size(cardW, 42);
+            _updateBanner.Size = new Size(cardW, 44);
             _updateBanner.Visible = false;
             _updateBanner.DownloadClicked += OnDownloadUpdateClick;
             _updateBanner.DismissClicked += HideUpdateBanner;
@@ -410,7 +410,7 @@ namespace ShakeCursor
             // Compact 3-tab navigation bar
             _tabBar = new SegmentedControl(_theme);
             _tabBar.Location = new Point(pad, y);
-            _tabBar.Size = new Size(cardW, 32);
+            _tabBar.Size = new Size(cardW, 36);
             _tabBar.SetOptions(
                 new string[] { "General", "Appearance", "Games" },
                 new string[] { Localizer.T("tab.general"), Localizer.T("tab.appearance"), Localizer.T("tab.games") });
@@ -419,10 +419,10 @@ namespace ShakeCursor
                 SelectTab(_tabBar.SelectedKey);
             };
             Controls.Add(_tabBar);
-            y += _tabBar.Height + 10;
+            y += _tabBar.Height + 14;
 
-            const int tabH = 382;
-            const int rowH = 34;
+            const int tabH = 472;
+            const int rowH = 46;
 
             // --- Tab 0: General (System + Hotkeys + Quick Reference) ---
             _tabGeneral = new Panel();
@@ -432,10 +432,10 @@ namespace ShakeCursor
 
             RoundedCardPanel cardSystem = new RoundedCardPanel(_theme);
             cardSystem.Location = new Point(0, 0);
-            cardSystem.Size = new Size(cardW, 102);
-            AddCardHeader(cardSystem, Localizer.T("card.system"), 16, 9);
+            cardSystem.Size = new Size(cardW, 132);
+            AddCardHeader(cardSystem, Localizer.T("card.system"), 18, 11);
 
-            int sy = 26;
+            int sy = 30;
             _tglAutoStart = AddToggleRow(
                 cardSystem,
                 SettingIconKind.Autostart,
@@ -455,11 +455,11 @@ namespace ShakeCursor
             _tabGeneral.Controls.Add(cardSystem);
 
             RoundedCardPanel cardHotkeys = new RoundedCardPanel(_theme);
-            cardHotkeys.Location = new Point(0, 112);
-            cardHotkeys.Size = new Size(cardW, 136);
-            AddCardHeader(cardHotkeys, Localizer.T("card.hotkeys"), 16, 9);
+            cardHotkeys.Location = new Point(0, 144);
+            cardHotkeys.Size = new Size(cardW, 178);
+            AddCardHeader(cardHotkeys, Localizer.T("card.hotkeys"), 18, 11);
 
-            int hy = 26;
+            int hy = 30;
             _tglDoubleCtrl = AddToggleRow(
                 cardHotkeys,
                 SettingIconKind.Keyboard,
@@ -488,17 +488,17 @@ namespace ShakeCursor
             _tabGeneral.Controls.Add(cardHotkeys);
 
             RoundedCardPanel cardShortcuts = new RoundedCardPanel(_theme);
-            cardShortcuts.Location = new Point(0, 258);
-            cardShortcuts.Size = new Size(cardW, 124);
-            AddCardHeader(cardShortcuts, Localizer.T("card.shortcuts"), 16, 9);
+            cardShortcuts.Location = new Point(0, 334);
+            cardShortcuts.Size = new Size(cardW, 138);
+            AddCardHeader(cardShortcuts, Localizer.T("card.shortcuts"), 18, 11);
 
-            int qy = 28;
+            int qy = 32;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.shake.key"), Localizer.T("shortcut.shake.desc"), qy, cardW);
-            qy += 23;
+            qy += 25;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.doublectrl.key"), Localizer.T("shortcut.doublectrl.desc"), qy, cardW);
-            qy += 23;
+            qy += 25;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.teleport.key"), Localizer.T("shortcut.teleport.desc"), qy, cardW);
-            qy += 23;
+            qy += 25;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.quick.key"), Localizer.T("shortcut.quick.desc"), qy, cardW);
             _tabGeneral.Controls.Add(cardShortcuts);
 
@@ -513,92 +513,92 @@ namespace ShakeCursor
 
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             cardAppearance.Location = new Point(0, 0);
-            cardAppearance.Size = new Size(cardW, 226);
+            cardAppearance.Size = new Size(cardW, 280);
 
-            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 10);
+            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 18, 12);
 
             _cursorBanner = new CursorPreviewBanner(_theme);
-            _cursorBanner.Location = new Point(16, 30);
-            _cursorBanner.Size = new Size(cardW - 32, 64);
+            _cursorBanner.Location = new Point(18, 34);
+            _cursorBanner.Size = new Size(cardW - 36, 72);
             cardAppearance.Controls.Add(_cursorBanner);
 
-            int row1Y = 102;
+            int row1Y = 120;
             Label lblSens = new Label();
             lblSens.Text = Localizer.T("slider.sensitivity");
             lblSens.ForeColor = _theme.TextPrimary;
             lblSens.BackColor = _theme.CardBg;
             lblSens.AutoSize = true;
-            lblSens.Location = new Point(16, row1Y + 4);
+            lblSens.Location = new Point(18, row1Y + 4);
 
             _sliderSensitivity = new ModernSlider(_theme);
             _sliderSensitivity.Minimum = 1;
             _sliderSensitivity.Maximum = 10;
-            _sliderSensitivity.Location = new Point(160, row1Y);
-            _sliderSensitivity.Size = new Size(232, 24);
+            _sliderSensitivity.Location = new Point(174, row1Y);
+            _sliderSensitivity.Size = new Size(250, 24);
             _sliderSensitivity.ValueChanged += OnSensitivityChanged;
 
             _lblSensBadge = new Label();
             _lblSensBadge.ForeColor = _theme.TextSecondary;
             _lblSensBadge.BackColor = _theme.CardBg;
-            _lblSensBadge.Location = new Point(400, row1Y + 4);
-            _lblSensBadge.Size = new Size(cardW - 416, 18);
+            _lblSensBadge.Location = new Point(432, row1Y + 4);
+            _lblSensBadge.Size = new Size(cardW - 450, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 128;
+            int row2Y = 156;
             Label lblScale = new Label();
             lblScale.Text = Localizer.T("slider.maxscale");
             lblScale.ForeColor = _theme.TextPrimary;
             lblScale.BackColor = _theme.CardBg;
             lblScale.AutoSize = true;
-            lblScale.Location = new Point(16, row2Y + 4);
+            lblScale.Location = new Point(18, row2Y + 4);
 
             _sliderMaxScale = new ModernSlider(_theme);
             _sliderMaxScale.Minimum = 4;
             _sliderMaxScale.Maximum = 14;
-            _sliderMaxScale.Location = new Point(160, row2Y);
-            _sliderMaxScale.Size = new Size(232, 24);
+            _sliderMaxScale.Location = new Point(174, row2Y);
+            _sliderMaxScale.Size = new Size(250, 24);
             _sliderMaxScale.ValueChanged += OnMaxScaleChanged;
 
             _lblScaleBadge = new Label();
             _lblScaleBadge.ForeColor = _theme.TextSecondary;
             _lblScaleBadge.BackColor = _theme.CardBg;
-            _lblScaleBadge.Location = new Point(400, row2Y + 4);
-            _lblScaleBadge.Size = new Size(cardW - 416, 18);
+            _lblScaleBadge.Location = new Point(432, row2Y + 4);
+            _lblScaleBadge.Size = new Size(cardW - 450, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row3Y = 156;
+            int row3Y = 194;
             Label lblHold = new Label();
             lblHold.Text = Localizer.T("slider.hold");
             lblHold.ForeColor = _theme.TextPrimary;
             lblHold.BackColor = _theme.CardBg;
             lblHold.AutoSize = true;
-            lblHold.Location = new Point(16, row3Y + 5);
+            lblHold.Location = new Point(18, row3Y + 6);
 
             _segHoldPreset = new SegmentedControl(_theme);
-            _segHoldPreset.Location = new Point(160, row3Y);
-            _segHoldPreset.Size = new Size(cardW - 176, 26);
+            _segHoldPreset.Location = new Point(174, row3Y);
+            _segHoldPreset.Size = new Size(cardW - 192, 28);
             _segHoldPreset.SetOptions(
                 new string[] { "Fast", "Mac", "Long" },
                 new string[] { Localizer.T("hold.fast"), Localizer.T("hold.mac"), Localizer.T("hold.long") });
             _segHoldPreset.SelectedKeyChanged += OnHoldPresetChanged;
 
-            int row4Y = 188;
+            int row4Y = 234;
             Label lblRingColor = new Label();
             lblRingColor.Text = Localizer.T("slider.ring_color");
             lblRingColor.ForeColor = _theme.TextPrimary;
             lblRingColor.BackColor = _theme.CardBg;
             lblRingColor.AutoSize = true;
-            lblRingColor.Location = new Point(16, row4Y + 6);
+            lblRingColor.Location = new Point(18, row4Y + 6);
 
             _ringColorPicker = new ColorSwatchPicker(_theme);
-            _ringColorPicker.Location = new Point(156, row4Y);
+            _ringColorPicker.Location = new Point(170, row4Y);
             _ringColorPicker.SelectedKeyChanged += OnRingColorChanged;
 
             _lblRingColorBadge = new Label();
             _lblRingColorBadge.ForeColor = _theme.TextSecondary;
             _lblRingColorBadge.BackColor = _theme.CardBg;
-            _lblRingColorBadge.Location = new Point(330, row4Y + 5);
-            _lblRingColorBadge.Size = new Size(cardW - 346, 18);
+            _lblRingColorBadge.Location = new Point(346, row4Y + 5);
+            _lblRingColorBadge.Size = new Size(cardW - 364, 18);
             _lblRingColorBadge.TextAlign = ContentAlignment.MiddleRight;
 
             cardAppearance.Controls.Add(lblSens);
@@ -616,11 +616,11 @@ namespace ShakeCursor
             _tabAppearance.Controls.Add(cardAppearance);
 
             RoundedCardPanel cardEffects = new RoundedCardPanel(_theme);
-            cardEffects.Location = new Point(0, 238);
-            cardEffects.Size = new Size(cardW, 144);
-            AddCardHeader(cardEffects, Localizer.T("card.effects"), 16, 9);
+            cardEffects.Location = new Point(0, 294);
+            cardEffects.Size = new Size(cardW, 178);
+            AddCardHeader(cardEffects, Localizer.T("card.effects"), 18, 11);
 
-            int ey = 26;
+            int ey = 30;
             _tglLocateRing = AddToggleRow(
                 cardEffects,
                 SettingIconKind.PulseRing,
@@ -661,10 +661,10 @@ namespace ShakeCursor
 
             RoundedCardPanel cardProtection = new RoundedCardPanel(_theme);
             cardProtection.Location = new Point(0, 0);
-            cardProtection.Size = new Size(cardW, 102);
-            AddCardHeader(cardProtection, Localizer.T("card.game_protection"), 16, 9);
+            cardProtection.Size = new Size(cardW, 132);
+            AddCardHeader(cardProtection, Localizer.T("card.game_protection"), 18, 11);
 
-            int py = 26;
+            int py = 30;
             _tglPauseFullscreen = AddToggleRow(
                 cardProtection,
                 SettingIconKind.Fullscreen,
@@ -684,41 +684,41 @@ namespace ShakeCursor
             _tabGames.Controls.Add(cardProtection);
 
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
-            cardExcl.Location = new Point(0, 112);
-            cardExcl.Size = new Size(cardW, 270);
+            cardExcl.Location = new Point(0, 144);
+            cardExcl.Size = new Size(cardW, 328);
 
-            AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 16, 10);
+            AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 18, 12);
 
             _exclusionsList = new ExclusionsListControl(_theme);
             _exclusionsList.EmptyText = Localizer.T("excl.empty");
             _exclusionsList.AutoBadgeText = Localizer.T("excl.auto_badge");
-            _exclusionsList.Location = new Point(16, 30);
-            _exclusionsList.Size = new Size(cardW - 32, 188);
+            _exclusionsList.Location = new Point(18, 34);
+            _exclusionsList.Size = new Size(cardW - 36, 234);
             _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
             cardExcl.Controls.Add(_exclusionsList);
 
-            int btnY = 228;
-            int innerW = cardW - 32;
-            int bGap = 8;
+            int btnY = 280;
+            int innerW = cardW - 36;
+            int bGap = 10;
             int btnW = (innerW - bGap * 2) / 3;
             int lastW = innerW - btnW * 2 - bGap * 2;
 
             _btnScanGames = new ModernButton(_theme);
             _btnScanGames.Text = Localizer.T("excl.scan");
-            _btnScanGames.Location = new Point(16, btnY);
-            _btnScanGames.Size = new Size(btnW, 28);
+            _btnScanGames.Location = new Point(18, btnY);
+            _btnScanGames.Size = new Size(btnW, 32);
             _btnScanGames.Click += OnScanGamesClick;
 
             _btnAddRunning = new ModernButton(_theme);
             _btnAddRunning.Text = Localizer.T("excl.running");
-            _btnAddRunning.Location = new Point(16 + btnW + bGap, btnY);
-            _btnAddRunning.Size = new Size(btnW, 28);
+            _btnAddRunning.Location = new Point(18 + btnW + bGap, btnY);
+            _btnAddRunning.Size = new Size(btnW, 32);
             _btnAddRunning.Click += OnAddRunningClick;
 
             _btnAddManual = new ModernButton(_theme);
             _btnAddManual.Text = Localizer.T("excl.manual");
-            _btnAddManual.Location = new Point(16 + (btnW + bGap) * 2, btnY);
-            _btnAddManual.Size = new Size(lastW, 28);
+            _btnAddManual.Location = new Point(18 + (btnW + bGap) * 2, btnY);
+            _btnAddManual.Size = new Size(lastW, 32);
             _btnAddManual.Click += OnAddManualClick;
 
             cardExcl.Controls.Add(_btnScanGames);
@@ -728,14 +728,14 @@ namespace ShakeCursor
             _tabGames.Controls.Add(cardExcl);
             Controls.Add(_tabGames);
 
-            y += tabH + 12;
+            y += tabH + 14;
 
             _footerDivider = new Panel();
             _footerDivider.BackColor = _theme.Divider;
             _footerDivider.Location = new Point(pad, y);
             _footerDivider.Size = new Size(cardW, 1);
             Controls.Add(_footerDivider);
-            y += 10;
+            y += 12;
 
             // Footer
             Label lblAuthor = new Label();
@@ -745,7 +745,7 @@ namespace ShakeCursor
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
             lblAuthor.AutoSize = true;
-            lblAuthor.Location = new Point(pad + 2, y + 1);
+            lblAuthor.Location = new Point(pad + 2, y + 2);
             Controls.Add(lblAuthor);
 
             _lblUpdates = new Label();
@@ -755,7 +755,7 @@ namespace ShakeCursor
             _lblUpdates.BackColor = _theme.WindowBg;
             _lblUpdates.Cursor = Cursors.Hand;
             _lblUpdates.AutoSize = true;
-            _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _lblUpdates.Location = new Point(pad + 2, y + 19);
             _lblUpdates.MouseEnter += delegate
             {
                 if (!_checkingUpdates)
@@ -800,15 +800,15 @@ namespace ShakeCursor
 
             _btnClose = new ModernButton(_theme);
             _btnClose.Text = Localizer.T("footer.close");
-            _btnClose.Location = new Point(ClientSize.Width - pad - 96, y);
-            _btnClose.Size = new Size(96, 34);
+            _btnClose.Location = new Point(ClientSize.Width - pad - 100, y);
+            _btnClose.Size = new Size(100, 36);
             _btnClose.Click += delegate { Hide(); };
 
             _btnPreview = new ModernButton(_theme);
             _btnPreview.Text = Localizer.T("footer.preview");
             _btnPreview.IsPrimary = true;
-            _btnPreview.Location = new Point(_btnClose.Left - 158, y);
-            _btnPreview.Size = new Size(148, 34);
+            _btnPreview.Location = new Point(_btnClose.Left - 166, y);
+            _btnPreview.Size = new Size(156, 36);
             _btnPreview.Click += delegate
             {
                 Action handler = PreviewRequested;
@@ -821,7 +821,7 @@ namespace ShakeCursor
             Controls.Add(_btnPreview);
             Controls.Add(_btnClose);
 
-            ClientSize = new Size(560, y + 34 + pad);
+            ClientSize = new Size(600, y + 36 + 18);
         }
 
         private void AddCardHeader(Control card, string text, int x, int y)
@@ -857,8 +857,8 @@ namespace ShakeCursor
         {
             Panel keyCap = new Panel();
             keyCap.BackColor = _theme.CardBg;
-            keyCap.Location = new Point(16, y);
-            keyCap.Size = new Size(134, 19);
+            keyCap.Location = new Point(18, y);
+            keyCap.Size = new Size(146, 21);
             keyCap.Paint += delegate(object sender, PaintEventArgs pe)
             {
                 Graphics g = pe.Graphics;
@@ -874,7 +874,7 @@ namespace ShakeCursor
                         g.DrawPath(bp, kp);
                     }
                 }
-                using (Font kfnt = new Font("Segoe UI", 7.6F, FontStyle.Bold))
+                using (Font kfnt = new Font("Segoe UI", 7.8F, FontStyle.Bold))
                 {
                     TextRenderer.DrawText(
                         g,
@@ -889,11 +889,11 @@ namespace ShakeCursor
 
             Label desc = new Label();
             desc.Text = description;
-            desc.Font = new Font("Segoe UI", 8.2F, FontStyle.Regular);
+            desc.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             desc.ForeColor = _theme.TextSecondary;
             desc.BackColor = _theme.CardBg;
-            desc.Location = new Point(160, y);
-            desc.Size = new Size(cardW - 176, 19);
+            desc.Location = new Point(176, y);
+            desc.Size = new Size(cardW - 194, 21);
             desc.TextAlign = ContentAlignment.MiddleLeft;
             card.Controls.Add(desc);
         }

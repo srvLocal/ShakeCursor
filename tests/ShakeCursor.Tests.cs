@@ -1110,9 +1110,9 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.2.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.2.0");
-            AssertEqual("1.7.2", AppVersion.Display, "AppVersion.Display must be 1.7.2");
-            AssertEqual("v1.7.2", AppVersion.Badge, "AppVersion.Badge must be v1.7.2 for build 2");
+            AssertEqual("1.7.3.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.3.0");
+            AssertEqual("1.7.3", AppVersion.Display, "AppVersion.Display must be 1.7.3");
+            AssertEqual("v1.7.3", AppVersion.Badge, "AppVersion.Badge must be v1.7.3 for build 3");
 
             AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
             AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
