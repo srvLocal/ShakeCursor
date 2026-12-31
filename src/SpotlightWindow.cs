@@ -181,11 +181,11 @@ namespace ShakeCursor
                     NativeMethods.SetWindowPos(
                         Handle,
                         NativeMethods.HWND_TOPMOST,
-                        _monLeft,
-                        _monTop,
-                        _monWidth,
-                        _monHeight,
-                        NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+                        0,
+                        0,
+                        0,
+                        0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
                     _isVisible = true;
                     zOrderChanged = true;
                 }

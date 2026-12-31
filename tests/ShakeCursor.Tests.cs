@@ -67,6 +67,8 @@ namespace ShakeCursor.Tests
             Run("Test_ThemePalette_NormalizeAndCreate", Test_ThemePalette_NormalizeAndCreate);
             Run("Test_AppSettings_V17Fields_DefaultsAndLegacyJson", Test_AppSettings_V17Fields_DefaultsAndLegacyJson);
             Run("Test_SpotlightOpacity_BoundsAndMonotonicity", Test_SpotlightOpacity_BoundsAndMonotonicity);
+            Run("Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight", Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight);
+            Run("Test_GameGuard_ElevatedShellProcesses_Detected", Test_GameGuard_ElevatedShellProcesses_Detected);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1107,9 +1109,9 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.0.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.0.0");
-            AssertEqual("1.7.0", AppVersion.Display, "AppVersion.Display must be 1.7.0");
-            AssertEqual("v1.7", AppVersion.Badge, "AppVersion.Badge must be v1.7 for build 0");
+            AssertEqual("1.7.1.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.1.0");
+            AssertEqual("1.7.1", AppVersion.Display, "AppVersion.Display must be 1.7.1");
+            AssertEqual("v1.7.1", AppVersion.Badge, "AppVersion.Badge must be v1.7.1 for build 1");
 
             AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
             AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
@@ -1207,6 +1209,25 @@ namespace ShakeCursor.Tests
             }
 
             AssertEqual(1.0, AnimationStateMachine.ComputeSpotlightOpacity(4.0, 4.0), "Spotlight opacity at maxScale must reach 1.0");
+        }
+
+        private static void Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight()
+        {
+            AssertTrue(GameGuard.IsNotificationStateFullscreenValue(NativeMethods.QUNS_BUSY, false), "QUNS_BUSY must suppress when Spotlight is hidden");
+            AssertFalse(GameGuard.IsNotificationStateFullscreenValue(NativeMethods.QUNS_BUSY, true), "QUNS_BUSY must be ignored while Spotlight overlay is visible");
+            AssertTrue(GameGuard.IsNotificationStateFullscreenValue(NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN, true), "D3D fullscreen must still suppress even with ignoreBusy");
+            AssertTrue(GameGuard.IsNotificationStateFullscreenValue(NativeMethods.QUNS_PRESENTATION_MODE, true), "Presentation mode must still suppress even with ignoreBusy");
+            AssertFalse(GameGuard.IsNotificationStateFullscreenValue(5, false), "QUNS_ACCEPTS_NOTIFICATIONS must not suppress");
+        }
+
+        private static void Test_GameGuard_ElevatedShellProcesses_Detected()
+        {
+            AssertTrue(GameGuard.IsElevatedShellProcess("StartMenuExperienceHost.exe"), "StartMenuExperienceHost.exe must be detected");
+            AssertTrue(GameGuard.IsElevatedShellProcess("searchhost.exe"), "searchhost.exe must be detected");
+            AssertTrue(GameGuard.IsElevatedShellProcess(@"C:\Windows\SystemApps\ShellExperienceHost.exe"), "Full path to ShellExperienceHost.exe must be detected");
+            AssertTrue(GameGuard.IsElevatedShellProcess("SearchApp"), "SearchApp without .exe must be detected");
+            AssertFalse(GameGuard.IsElevatedShellProcess("explorer.exe"), "explorer.exe must NOT be treated as elevated Start overlay");
+            AssertFalse(GameGuard.IsElevatedShellProcess("notepad.exe"), "notepad.exe must NOT be treated as elevated Start overlay");
         }
     }
 }

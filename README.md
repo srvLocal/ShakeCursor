@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.0" />
+    <img src="https://img.shields.io/badge/Release-v1.7.1-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.1" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
-  <img src="https://img.shields.io/badge/Tests-49%20passing-22C55E?style=flat-square" alt="49 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-51%20passing-22C55E?style=flat-square" alt="51 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,7 +20,7 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.0</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.1</strong></a>
 </p>
 
 ---
@@ -104,7 +104,7 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 49 unit tests
+# Build and run all 51 unit tests
 .\build.ps1 -Test
 ```
 

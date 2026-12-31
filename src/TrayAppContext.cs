@@ -457,7 +457,7 @@ namespace ShakeCursor
 
             string autoDetectedGame;
             bool checkHidden = !_cursorHider.IsHidden;
-            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, out autoDetectedGame))
+            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, _spotlight.IsSpotlightVisible, out autoDetectedGame))
             {
                 if (autoDetectedGame != null)
                 {
@@ -800,7 +800,7 @@ namespace ShakeCursor
                 _lastGuardCheckMs = nowMs;
                 bool checkHidden = !_cursorHider.IsHidden;
                 string autoDetectedGame = null;
-                if (!_settings.Enabled || GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, out autoDetectedGame))
+                if (!_settings.Enabled || GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, _spotlight.IsSpotlightVisible, out autoDetectedGame))
                 {
                     if (autoDetectedGame != null)
                     {

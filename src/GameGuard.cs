@@ -15,6 +15,63 @@ namespace ShakeCursor
             "Shell_SecondaryTrayWnd"
         };
 
+        private static readonly HashSet<string> ElevatedShellProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "startmenuexperiencehost.exe",
+            "searchhost.exe",
+            "searchapp.exe",
+            "shellexperiencehost.exe"
+        };
+
+        public static bool IsElevatedShellProcess(string processName)
+        {
+            string normalized = AppSettings.NormalizeProcessName(processName);
+            return normalized.Length > 0 && ElevatedShellProcesses.Contains(normalized);
+        }
+
+        public static bool IsPointOverElevatedShell(int screenX, int screenY)
+        {
+            try
+            {
+                IntPtr hwnd = NativeMethods.WindowFromPoint(new NativeMethods.POINT(screenX, screenY));
+                if (hwnd == IntPtr.Zero)
+                {
+                    return false;
+                }
+
+                IntPtr root = NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT);
+                if (root != IntPtr.Zero)
+                {
+                    hwnd = root;
+                }
+
+                uint pid = 0;
+                NativeMethods.GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0)
+                {
+                    return false;
+                }
+
+                string name = TryGetProcessExecutableName(pid) ?? NativeMethods.TryGetProcessNameViaWts(pid);
+                return IsElevatedShellProcess(name);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool IsNotificationStateFullscreenValue(int state, bool ignoreBusy)
+        {
+            if (state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN ||
+                state == NativeMethods.QUNS_PRESENTATION_MODE)
+            {
+                return true;
+            }
+
+            return !ignoreBusy && state == NativeMethods.QUNS_BUSY;
+        }
+
         public static bool IsFullscreenRect(
             int winLeft, int winTop, int winRight, int winBottom,
             int monLeft, int monTop, int monRight, int monBottom,
@@ -82,10 +139,15 @@ namespace ShakeCursor
         public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor)
         {
             string autoDetectedGameExe;
-            return ShouldSuppress(settings, ownProcessId, checkHiddenCursor, out autoDetectedGameExe);
+            return ShouldSuppress(settings, ownProcessId, checkHiddenCursor, false, out autoDetectedGameExe);
         }
 
         public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor, out string autoDetectedGameExe)
+        {
+            return ShouldSuppress(settings, ownProcessId, checkHiddenCursor, false, out autoDetectedGameExe);
+        }
+
+        public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor, bool ignoreBusyNotificationState, out string autoDetectedGameExe)
         {
             autoDetectedGameExe = null;
 
@@ -97,6 +159,12 @@ namespace ShakeCursor
             if (settings == null)
             {
                 return false;
+            }
+
+            NativeMethods.POINT cursorPt;
+            if (NativeMethods.GetCursorPos(out cursorPt) && IsPointOverElevatedShell(cursorPt.X, cursorPt.Y))
+            {
+                return true;
             }
 
             IntPtr hwnd = NativeMethods.GetForegroundWindow();
@@ -157,7 +225,7 @@ namespace ShakeCursor
 
             if (settings.PauseInFullscreen)
             {
-                if (IsNotificationStateFullscreen())
+                if (IsNotificationStateFullscreen(ignoreBusyNotificationState))
                 {
                     return true;
                 }
@@ -171,7 +239,7 @@ namespace ShakeCursor
             return false;
         }
 
-        private static bool IsNotificationStateFullscreen()
+        private static bool IsNotificationStateFullscreen(bool ignoreBusy)
         {
             try
             {
@@ -179,9 +247,7 @@ namespace ShakeCursor
                 int hr = NativeMethods.SHQueryUserNotificationState(out state);
                 if (hr == 0)
                 {
-                    return state == NativeMethods.QUNS_BUSY ||
-                           state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN ||
-                           state == NativeMethods.QUNS_PRESENTATION_MODE;
+                    return IsNotificationStateFullscreenValue(state, ignoreBusy);
                 }
             }
             catch
