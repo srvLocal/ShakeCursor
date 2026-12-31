@@ -44,6 +44,12 @@ namespace ShakeCursor.Tests
             Run("Test_GameDetector_KnownProtectedGames", Test_GameDetector_KnownProtectedGames);
             Run("Test_CustomCursorCapture_IsPixelArtBitmap", Test_CustomCursorCapture_IsPixelArtBitmap);
             Run("Test_AppLogger_WritesAndRotates", Test_AppLogger_WritesAndRotates);
+            Run("Test_ShakeDetector_DynamicIntensityScaling", Test_ShakeDetector_DynamicIntensityScaling);
+            Run("Test_Animation_BoostTarget_RampsUpWithoutShrinking", Test_Animation_BoostTarget_RampsUpWithoutShrinking);
+            Run("Test_DoubleTapDetector_CleanAndRejections", Test_DoubleTapDetector_CleanAndRejections);
+            Run("Test_MonitorNavigator_WrapAndNegativeCoords", Test_MonitorNavigator_WrapAndNegativeCoords);
+            Run("Test_Localizer_ResolveAndKeyParity", Test_Localizer_ResolveAndKeyParity);
+            Run("Test_Settings_V12LegacyJson_DefaultsNewV13Fields", Test_Settings_V12LegacyJson_DefaultsNewV13Fields);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -577,6 +583,168 @@ namespace ShakeCursor.Tests
                 if (Directory.Exists(tempDir))
                 {
                     Directory.Delete(tempDir, true);
+                }
+            }
+        }
+
+        private static void Test_ShakeDetector_DynamicIntensityScaling()
+        {
+            ShakeDetector gentle = new ShakeDetector();
+            double gentleIntensity = 0.0;
+            long t = 1000;
+            gentle.Feed(500, 500, 1.0, t, 5, false);
+            for (int c = 1; c <= 6; c++)
+            {
+                double x = (c % 2 == 1) ? 590 : 500;
+                for (int s = 1; s <= 4; s++)
+                {
+                    t += 12;
+                    double prevX = (c % 2 == 1) ? 500 : 590;
+                    ShakeResult r = gentle.Feed(prevX + (x - prevX) * (s / 4.0), 500, 1.0, t, 5, false);
+                    if (r.Triggered && r.Intensity > gentleIntensity) gentleIntensity = r.Intensity;
+                }
+            }
+
+            ShakeDetector vigorous = new ShakeDetector();
+            double vigorousIntensity = 0.0;
+            t = 1000;
+            vigorous.Feed(500, 500, 1.0, t, 5, false);
+            for (int c = 1; c <= 8; c++)
+            {
+                double x = (c % 2 == 1) ? 780 : 500;
+                for (int s = 1; s <= 4; s++)
+                {
+                    t += 8;
+                    double prevX = (c % 2 == 1) ? 500 : 780;
+                    ShakeResult r = vigorous.Feed(prevX + (x - prevX) * (s / 4.0), 500, 1.0, t, 5, false);
+                    if (r.Triggered && r.Intensity > vigorousIntensity) vigorousIntensity = r.Intensity;
+                }
+            }
+
+            AssertTrue(gentleIntensity >= 0.48 && gentleIntensity < 0.90, "Gentle shake should yield partial intensity");
+            AssertTrue(vigorousIntensity > gentleIntensity, "Vigorous shake must yield higher intensity than gentle shake");
+            AssertEqual(1.0, vigorousIntensity, "Vigorous shake should reach max intensity 1.0");
+        }
+
+        private static void Test_Animation_BoostTarget_RampsUpWithoutShrinking()
+        {
+            AnimationStateMachine anim = new AnimationStateMachine();
+            anim.Trigger(0, 2.5);
+            anim.Update(120);
+            AssertEqual(2.5, anim.CurrentScale, "Initial hold at 2.5x");
+
+            // Lower boost must NOT shrink
+            anim.BoostTarget(200, 2.0);
+            AssertEqual(2.5, anim.Update(250), "Lower boost must not shrink current scale");
+
+            // Higher boost ramps smoothly to 4.0x
+            anim.BoostTarget(300, 4.0);
+            double mid = anim.Update(345);
+            AssertTrue(mid > 2.5 && mid < 4.0, "Higher boost ramps smoothly");
+            double done = anim.Update(390);
+            AssertEqual(4.0, done, "Boost completes at 4.0x");
+        }
+
+        private static void Test_DoubleTapDetector_CleanAndRejections()
+        {
+            DoubleTapDetector det = new DoubleTapDetector();
+
+            // Clean double Ctrl tap -> trigger
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 100), "First down");
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 180), "First up");
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 290), "Second down");
+            AssertTrue(det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 360), "Second clean tap triggers");
+
+            // Ctrl+C must NOT trigger
+            det.Reset();
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 1000);
+            det.FeedKey('C', false, 1030);
+            det.FeedKey('C', true, 1060);
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 1090);
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 1180);
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 1240), "Ctrl+C followed by tap must NOT trigger");
+
+            // Auto-repeat while holding Ctrl must NOT trigger
+            det.Reset();
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 2000);
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 2300);
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 2400), "Held Ctrl auto-repeat must NOT trigger");
+
+            // Too slow gap (>320ms) must NOT trigger
+            det.Reset();
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 3000);
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 3060);
+            det.FeedKey(DoubleTapDetector.VK_LCONTROL, false, 3450);
+            AssertFalse(det.FeedKey(DoubleTapDetector.VK_LCONTROL, true, 3510), "Slow double tap must NOT trigger");
+        }
+
+        private static void Test_MonitorNavigator_WrapAndNegativeCoords()
+        {
+            List<MonitorBounds> single = new List<MonitorBounds> { new MonitorBounds(0, 0, 1920, 1080) };
+            int tx;
+            int ty;
+            AssertFalse(MonitorNavigator.TryGetAdjacentMonitorCenter(single, 500, 500, 1, out tx, out ty), "Single monitor returns false");
+
+            List<MonitorBounds> three = new List<MonitorBounds>
+            {
+                new MonitorBounds(1920, 0, 3840, 1080),
+                new MonitorBounds(-1920, 0, 0, 1080),
+                new MonitorBounds(0, 0, 1920, 1080)
+            };
+
+            // From center monitor right -> rightmost monitor
+            AssertTrue(MonitorNavigator.TryGetAdjacentMonitorCenter(three, 960, 540, 1, out tx, out ty), "Jump right from center");
+            AssertEqual(2880, tx, "Right monitor center X");
+            AssertEqual(540, ty, "Right monitor center Y");
+
+            // Wrap right from rightmost -> leftmost (-1920..0)
+            AssertTrue(MonitorNavigator.TryGetAdjacentMonitorCenter(three, 2500, 500, 1, out tx, out ty), "Wrap right");
+            AssertEqual(-960, tx, "Wrapped leftmost center X");
+
+            // Wrap left from leftmost -> rightmost
+            AssertTrue(MonitorNavigator.TryGetAdjacentMonitorCenter(three, -500, 500, -1, out tx, out ty), "Wrap left");
+            AssertEqual(2880, tx, "Wrapped rightmost center X");
+        }
+
+        private static void Test_Localizer_ResolveAndKeyParity()
+        {
+            AssertEqual("ru", Localizer.ResolveLanguage("Auto", "ru"), "Auto resolves ru on Russian Windows");
+            AssertEqual("en", Localizer.ResolveLanguage("Auto", "en"), "Auto resolves en on English Windows");
+            AssertEqual("en", Localizer.ResolveLanguage("Auto", "de"), "Auto resolves en on other cultures");
+            AssertEqual("ru", Localizer.ResolveLanguage("ru", "en"), "Explicit ru overrides system");
+            AssertEqual("en", Localizer.ResolveLanguage("en", "ru"), "Explicit en overrides system");
+
+            ICollection<string> ruKeys = Localizer.GetKeys("ru");
+            ICollection<string> enKeys = Localizer.GetKeys("en");
+            AssertEqual(ruKeys.Count, enKeys.Count, "RU and EN dictionaries must have identical key count");
+
+            Localizer.SetLanguage("en");
+            foreach (string key in ruKeys)
+            {
+                string val = Localizer.T(key);
+                AssertTrue(!string.IsNullOrEmpty(val) && val != key, "Missing EN translation for key: " + key);
+            }
+            Localizer.SetLanguage("ru");
+        }
+
+        private static void Test_Settings_V12LegacyJson_DefaultsNewV13Fields()
+        {
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v12_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string v12Json = "{\"AutoDetectGames\":true,\"CursorStyle\":\"Auto\",\"Enabled\":true,\"MaxScale\":4.0,\"PauseInFullscreen\":true,\"Sensitivity\":5}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(v12Json));
+
+                AppSettings loaded = AppSettings.Load(tempFile);
+                AssertEqual("Auto", loaded.Language, "Missing Language defaults to Auto");
+                AssertFalse(loaded.DoubleCtrlLocate, "Missing DoubleCtrlLocate defaults to false");
+                AssertTrue(loaded.MonitorTeleportHotkey, "Missing MonitorTeleportHotkey defaults to true");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
                 }
             }
         }

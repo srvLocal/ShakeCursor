@@ -9,14 +9,23 @@ namespace ShakeCursor
     {
         public const string ShowSettingsMessageName = "ShakeCursor_ShowSettings";
         private const long MinSampleIntervalMs = 8;
+        private const int HotkeyJumpLeftId = 1;
+        private const int HotkeyJumpRightId = 2;
 
         private readonly uint _showSettingsMessage;
         private readonly Stopwatch _clock;
         private long _lastSampleMs;
-        private bool _registered;
+        private bool _mouseRegistered;
+        private bool _keyboardRegistered;
+        private bool _hotkeysRegistered;
         private bool _disposed;
 
+        private IntPtr _rawBuffer;
+        private int _rawBufferSize;
+
         public event Action<int, int, long> MouseSampled;
+        public event Action<int, bool, long> KeyEventReceived;
+        public event Action<int> MonitorTeleportRequested;
         public event Action ShowSettingsRequested;
         public event Action SessionEnding;
 
@@ -31,8 +40,9 @@ namespace ShakeCursor
             _lastSampleMs = -100;
             _showSettingsMessage = NativeMethods.RegisterWindowMessage(ShowSettingsMessageName);
 
-            // Hidden top-level tool window receives both RIDEV_INPUTSINK WM_INPUT
-            // and HWND_BROADCAST custom messages (single-instance activation).
+            _rawBufferSize = 128;
+            _rawBuffer = Marshal.AllocHGlobal(_rawBufferSize);
+
             CreateParams cp = new CreateParams();
             cp.Caption = "ShakeCursorInputMonitor";
             cp.Style = NativeMethods.WS_POPUP;
@@ -55,20 +65,100 @@ namespace ShakeCursor
             rid[0].dwFlags = NativeMethods.RIDEV_INPUTSINK;
             rid[0].hwndTarget = Handle;
 
-            _registered = NativeMethods.RegisterRawInputDevices(
+            _mouseRegistered = NativeMethods.RegisterRawInputDevices(
                 rid,
                 (uint)rid.Length,
                 (uint)Marshal.SizeOf(typeof(NativeMethods.RAWINPUTDEVICE)));
         }
 
-        private void UnregisterMouseRawInput()
+        public void SetKeyboardMonitoring(bool enabled)
         {
-            if (!_registered)
+            if (_disposed || Handle == IntPtr.Zero)
             {
                 return;
             }
 
-            _registered = false;
+            if (enabled == _keyboardRegistered)
+            {
+                return;
+            }
+
+            try
+            {
+                NativeMethods.RAWINPUTDEVICE[] rid = new NativeMethods.RAWINPUTDEVICE[1];
+                rid[0].usUsagePage = NativeMethods.HID_USAGE_PAGE_GENERIC;
+                rid[0].usUsage = NativeMethods.HID_USAGE_GENERIC_KEYBOARD;
+                rid[0].dwFlags = enabled ? NativeMethods.RIDEV_INPUTSINK : NativeMethods.RIDEV_REMOVE;
+                rid[0].hwndTarget = enabled ? Handle : IntPtr.Zero;
+
+                bool ok = NativeMethods.RegisterRawInputDevices(
+                    rid,
+                    (uint)rid.Length,
+                    (uint)Marshal.SizeOf(typeof(NativeMethods.RAWINPUTDEVICE)));
+                _keyboardRegistered = enabled ? ok : false;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("SetKeyboardMonitoring", ex);
+                _keyboardRegistered = false;
+            }
+        }
+
+        public void SetTeleportHotkeys(bool enabled)
+        {
+            if (_disposed || Handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            if (enabled == _hotkeysRegistered)
+            {
+                return;
+            }
+
+            if (enabled)
+            {
+                uint mods = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
+                bool okLeft = NativeMethods.RegisterHotKey(Handle, HotkeyJumpLeftId, mods, NativeMethods.VK_LEFT);
+                bool okRight = NativeMethods.RegisterHotKey(Handle, HotkeyJumpRightId, mods, NativeMethods.VK_RIGHT);
+                _hotkeysRegistered = okLeft || okRight;
+            }
+            else
+            {
+                UnregisterTeleportHotkeys();
+            }
+        }
+
+        private void UnregisterTeleportHotkeys()
+        {
+            if (!_hotkeysRegistered)
+            {
+                return;
+            }
+
+            _hotkeysRegistered = false;
+            try
+            {
+                if (Handle != IntPtr.Zero)
+                {
+                    NativeMethods.UnregisterHotKey(Handle, HotkeyJumpLeftId);
+                    NativeMethods.UnregisterHotKey(Handle, HotkeyJumpRightId);
+                }
+            }
+            catch
+            {
+                // Ignore unregister failures on shutdown
+            }
+        }
+
+        private void UnregisterMouseRawInput()
+        {
+            if (!_mouseRegistered)
+            {
+                return;
+            }
+
+            _mouseRegistered = false;
             try
             {
                 NativeMethods.RAWINPUTDEVICE[] rid = new NativeMethods.RAWINPUTDEVICE[1];
@@ -88,12 +178,48 @@ namespace ShakeCursor
             }
         }
 
+        private bool TryProcessKeyboardInput(IntPtr lParam, long nowMs)
+        {
+            uint headerSize = (uint)Marshal.SizeOf(typeof(NativeMethods.RAWINPUTHEADER));
+            uint size = (uint)_rawBufferSize;
+
+            uint res = NativeMethods.GetRawInputData(lParam, NativeMethods.RID_INPUT, _rawBuffer, ref size, headerSize);
+            if (res == uint.MaxValue)
+            {
+                return false;
+            }
+
+            NativeMethods.RAWINPUTHEADER header = (NativeMethods.RAWINPUTHEADER)Marshal.PtrToStructure(
+                _rawBuffer,
+                typeof(NativeMethods.RAWINPUTHEADER));
+
+            if (header.dwType != NativeMethods.RIM_TYPEKEYBOARD)
+            {
+                return false;
+            }
+
+            NativeMethods.RAWINPUT_KEYBOARD kbd = (NativeMethods.RAWINPUT_KEYBOARD)Marshal.PtrToStructure(
+                _rawBuffer,
+                typeof(NativeMethods.RAWINPUT_KEYBOARD));
+
+            bool isKeyUp = (kbd.keyboard.Flags & NativeMethods.RI_KEY_BREAK) != 0;
+            Action<int, bool, long> handler = KeyEventReceived;
+            if (handler != null)
+            {
+                handler(kbd.keyboard.VKey, isKeyUp, nowMs);
+            }
+
+            return true;
+        }
+
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == NativeMethods.WM_INPUT)
             {
                 long nowMs = _clock.ElapsedMilliseconds;
-                if ((nowMs - _lastSampleMs) >= MinSampleIntervalMs)
+                bool handledAsKeyboard = _keyboardRegistered && TryProcessKeyboardInput(m.LParam, nowMs);
+
+                if (!handledAsKeyboard && (nowMs - _lastSampleMs) >= MinSampleIntervalMs)
                 {
                     _lastSampleMs = nowMs;
                     NativeMethods.POINT pt;
@@ -104,6 +230,22 @@ namespace ShakeCursor
                         {
                             handler(pt.X, pt.Y, nowMs);
                         }
+                    }
+                }
+            }
+            else if (m.Msg == NativeMethods.WM_HOTKEY)
+            {
+                int id = m.WParam.ToInt32();
+                Action<int> handler = MonitorTeleportRequested;
+                if (handler != null)
+                {
+                    if (id == HotkeyJumpLeftId)
+                    {
+                        handler(-1);
+                    }
+                    else if (id == HotkeyJumpRightId)
+                    {
+                        handler(1);
                     }
                 }
             }
@@ -135,10 +277,20 @@ namespace ShakeCursor
             }
 
             _disposed = true;
+            UnregisterTeleportHotkeys();
+            SetKeyboardMonitoring(false);
             UnregisterMouseRawInput();
+
             if (Handle != IntPtr.Zero)
             {
                 DestroyHandle();
+            }
+
+            if (_rawBuffer != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(_rawBuffer);
+                _rawBuffer = IntPtr.Zero;
+                _rawBufferSize = 0;
             }
         }
     }

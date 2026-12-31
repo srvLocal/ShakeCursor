@@ -7,6 +7,7 @@ namespace ShakeCursor
     {
         public bool Triggered;
         public bool Sustained;
+        public double Intensity;
     }
 
     public class ShakeDetector
@@ -116,14 +117,24 @@ namespace ShakeCursor
                 _anchorX = x;
                 _anchorY = y;
 
-                if (isCurrentlyActive && CheckSustain(timestampMs))
+                if (isCurrentlyActive)
                 {
-                    result.Sustained = true;
+                    double sustainIntensity;
+                    if (CheckSustain(timestampMs, sensitivity, out sustainIntensity))
+                    {
+                        result.Sustained = true;
+                        result.Intensity = sustainIntensity;
+                    }
                 }
 
-                if (CheckTrigger(sensitivity))
+                double triggerIntensity;
+                if (CheckTrigger(sensitivity, out triggerIntensity))
                 {
                     result.Triggered = true;
+                    if (triggerIntensity > result.Intensity)
+                    {
+                        result.Intensity = triggerIntensity;
+                    }
                 }
             }
 
@@ -145,8 +156,9 @@ namespace ShakeCursor
             }
         }
 
-        private bool CheckSustain(long nowMs)
+        private bool CheckSustain(long nowMs, int sensitivity, out double intensity)
         {
+            intensity = 0.0;
             double recentPath = 0.0;
             long recentCutoff = nowMs - SustainRecentMs;
             long reversalCutoff = nowMs - SustainReversalWindowMs;
@@ -164,8 +176,10 @@ namespace ShakeCursor
                 }
             }
 
+            double minPath = GetMinPathThreshold(sensitivity);
             if (recentPath >= SustainPathPx)
             {
+                intensity = Clamp(0.48 + 0.52 * (recentPath / Math.Max(1.0, minPath * 0.65)), 0.48, 1.0);
                 return true;
             }
 
@@ -181,6 +195,7 @@ namespace ShakeCursor
                 double dot = prev.Ux * curr.Ux + prev.Uy * curr.Uy;
                 if (dot < ReversalCosThreshold)
                 {
+                    intensity = Clamp(0.48 + 0.52 * (recentPath / Math.Max(1.0, minPath * 0.65)), 0.48, 1.0);
                     return true;
                 }
             }
@@ -188,8 +203,9 @@ namespace ShakeCursor
             return false;
         }
 
-        private bool CheckTrigger(int sensitivity)
+        private bool CheckTrigger(int sensitivity, out double intensity)
         {
+            intensity = 0.0;
             if (_segments.Count < MinReversals + 1)
             {
                 return false;
@@ -229,7 +245,20 @@ namespace ShakeCursor
             double netDisp = Math.Sqrt(netDx * netDx + netDy * netDy);
 
             double ratio = totalPath / Math.Max(netDisp, 1.0);
-            return ratio >= MinPathToDisplacementRatio;
+            if (ratio >= MinPathToDisplacementRatio)
+            {
+                intensity = Clamp(0.48 + 0.52 * (((totalPath / minPath) - 1.0) / 1.15), 0.48, 1.0);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static double Clamp(double value, double min, double max)
+        {
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
         }
     }
 }

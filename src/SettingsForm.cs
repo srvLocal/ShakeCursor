@@ -17,10 +17,13 @@ namespace ShakeCursor
         private CapturedCursor _previewUserCursor;
         private bool _loading;
 
+        private LanguagePillButton _langPill;
         private StatusPillButton _statusPill;
         private ToggleSwitch _tglAutoStart;
         private ToggleSwitch _tglPauseFullscreen;
         private ToggleSwitch _tglAutoDetectGames;
+        private ToggleSwitch _tglDoubleCtrl;
+        private ToggleSwitch _tglTeleport;
 
         private CursorPreviewBanner _cursorBanner;
 
@@ -40,6 +43,7 @@ namespace ShakeCursor
         public event Action<AppSettings> SettingsChanged;
         public event Action PreviewRequested;
         public event Action TogglePauseRequested;
+        public event Action<string> LanguageSwitchRequested;
 
         public SettingsForm(AppSettings settings, Icon appIcon, uint ownProcessId, ThemePalette theme)
         {
@@ -57,6 +61,12 @@ namespace ShakeCursor
             LoadFromSettings();
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ThemePalette.ApplyWindowChrome(Handle, _theme.IsDark);
+        }
+
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
@@ -64,6 +74,31 @@ namespace ShakeCursor
             {
                 RefreshAutoCursorPreview();
             }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (_previewUserCursor != null)
+                {
+                    _previewUserCursor.Dispose();
+                    _previewUserCursor = null;
+                }
+            }
+            base.Dispose(disposing);
+        }
+
+        public void RefreshFromExternalChange()
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(RefreshFromExternalChange));
+                return;
+            }
+
+            RefreshAutoCursorPreview();
+            LoadFromSettings();
         }
 
         private void RefreshAutoCursorPreview()
@@ -85,60 +120,30 @@ namespace ShakeCursor
             if (mode == UserCursorMode.AccessibilityStyled)
             {
                 _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
-                title = "Определён системный стиль Windows";
-                subtitle = "При встряхивании увеличивается твой цветной/тёмный курсор";
+                title = Localizer.T("banner.style.title");
+                subtitle = Localizer.T("banner.style.sub");
             }
             else if (mode == UserCursorMode.CustomFile)
             {
                 _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
                 string fileName = Path.GetFileName(CustomCursorCapture.GetConfiguredArrowCursorPath() ?? string.Empty);
                 title = string.IsNullOrEmpty(fileName)
-                    ? "Определён кастомный курсор"
-                    : "Определён кастомный курсор (" + fileName + ")";
-                subtitle = "При встряхивании увеличивается именно твой курсор";
+                    ? Localizer.T("banner.custom.title")
+                    : Localizer.F("banner.custom.title_file", fileName);
+                subtitle = Localizer.T("banner.custom.sub");
             }
             else
             {
-                title = "Авторежим — стандартный курсор Windows";
-                subtitle = "Если поставишь кастомный курсор, программа подхватит его сама";
+                title = Localizer.T("banner.default.title");
+                subtitle = Localizer.T("banner.default.sub");
             }
 
             _cursorBanner.UpdatePreview(title, subtitle, _previewUserCursor);
         }
 
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-            ThemePalette.ApplyWindowChrome(Handle, _theme.IsDark);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing)
-            {
-                if (_previewUserCursor != null)
-                {
-                    _previewUserCursor.Dispose();
-                }
-            }
-            base.Dispose(disposing);
-        }
-
-        public void RefreshFromExternalChange()
-        {
-            if (InvokeRequired)
-            {
-                BeginInvoke(new Action(RefreshFromExternalChange));
-                return;
-            }
-
-            RefreshAutoCursorPreview();
-            LoadFromSettings();
-        }
-
         private void InitializeLayout()
         {
-            Text = "ShakeCursor — Настройки";
+            Text = Localizer.T("window.settings_title");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -148,7 +153,7 @@ namespace ShakeCursor
             Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
             BackColor = _theme.WindowBg;
             ForeColor = _theme.TextPrimary;
-            ClientSize = new Size(540, 646);
+            ClientSize = new Size(540, 680);
 
             int pad = 18;
             int cardW = ClientSize.Width - pad * 2;
@@ -172,7 +177,7 @@ namespace ShakeCursor
             Controls.Add(lblTitle);
 
             Label lblSubtitle = new Label();
-            lblSubtitle.Text = "Увеличение курсора при встряхивании";
+            lblSubtitle.Text = Localizer.T("app.subtitle");
             lblSubtitle.Font = new Font("Segoe UI", 8.8F, FontStyle.Regular);
             lblSubtitle.ForeColor = _theme.TextSecondary;
             lblSubtitle.BackColor = _theme.WindowBg;
@@ -192,55 +197,87 @@ namespace ShakeCursor
             };
             Controls.Add(_statusPill);
 
+            _langPill = new LanguagePillButton(_theme);
+            _langPill.Location = new Point(_statusPill.Left - _langPill.Width - 8, y + 8);
+            _langPill.Click += delegate
+            {
+                string next = _langPill.NextSetting();
+                Action<string> handler = LanguageSwitchRequested;
+                if (handler != null)
+                {
+                    handler(next);
+                }
+            };
+            Controls.Add(_langPill);
+
             y += 58;
 
-            // Card 1: Общие настройки
+            // Card 1: General (5 clean rows)
             RoundedCardPanel cardGeneral = new RoundedCardPanel(_theme);
             cardGeneral.Location = new Point(pad, y);
-            cardGeneral.Size = new Size(cardW, 174);
+            cardGeneral.Size = new Size(cardW, 246);
 
-            AddCardHeader(cardGeneral, "Общие настройки", 16, 12);
+            AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 10);
 
+            int rowH = 42;
+            int gy = 34;
             _tglAutoStart = AddToggleRow(
                 cardGeneral,
-                "Запускать вместе с Windows",
-                "Утилита стартует тихо в области уведомлений",
-                38,
+                Localizer.T("general.autostart.title"),
+                Localizer.T("general.autostart.sub"),
+                gy,
                 true);
+            gy += rowH;
 
             _tglPauseFullscreen = AddToggleRow(
                 cardGeneral,
-                "Автопауза в полноэкранном режиме",
-                "Не мешает в играх, фильмах и презентациях",
-                83,
+                Localizer.T("general.fullscreen.title"),
+                Localizer.T("general.fullscreen.sub"),
+                gy,
                 true);
+            gy += rowH;
 
             _tglAutoDetectGames = AddToggleRow(
                 cardGeneral,
-                "Автоопределение игр",
-                "Steam, Epic, Riot и др. — добавляет игры сам",
-                128,
+                Localizer.T("general.autogames.title"),
+                Localizer.T("general.autogames.sub"),
+                gy,
+                true);
+            gy += rowH;
+
+            _tglDoubleCtrl = AddToggleRow(
+                cardGeneral,
+                Localizer.T("general.doublectrl.title"),
+                Localizer.T("general.doublectrl.sub"),
+                gy,
+                true);
+            gy += rowH;
+
+            _tglTeleport = AddToggleRow(
+                cardGeneral,
+                Localizer.T("general.teleport.title"),
+                Localizer.T("general.teleport.sub"),
+                gy,
                 false);
 
             Controls.Add(cardGeneral);
             y += cardGeneral.Height + 12;
 
-            // Card 2: Внешний вид и отклик
+            // Card 2: Appearance & Response
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 168);
+            cardAppearance.Size = new Size(cardW, 166);
 
-            AddCardHeader(cardAppearance, "Внешний вид и отклик", 16, 12);
+            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 10);
 
             _cursorBanner = new CursorPreviewBanner(_theme);
-            _cursorBanner.Location = new Point(16, 36);
+            _cursorBanner.Location = new Point(16, 34);
             _cursorBanner.Size = new Size(cardW - 32, 60);
             cardAppearance.Controls.Add(_cursorBanner);
 
-            // Sliders
-            int row1Y = 108;
+            int row1Y = 105;
             Label lblSens = new Label();
-            lblSens.Text = "Чувствительность";
+            lblSens.Text = Localizer.T("slider.sensitivity");
             lblSens.ForeColor = _theme.TextPrimary;
             lblSens.BackColor = _theme.CardBg;
             lblSens.AutoSize = true;
@@ -260,9 +297,9 @@ namespace ShakeCursor
             _lblSensBadge.Size = new Size(cardW - 398, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 136;
+            int row2Y = 133;
             Label lblScale = new Label();
-            lblScale.Text = "Макс. размер";
+            lblScale.Text = Localizer.T("slider.maxscale");
             lblScale.ForeColor = _theme.TextPrimary;
             lblScale.BackColor = _theme.CardBg;
             lblScale.AutoSize = true;
@@ -292,39 +329,41 @@ namespace ShakeCursor
             Controls.Add(cardAppearance);
             y += cardAppearance.Height + 12;
 
-            // Card 3: Исключения
+            // Card 3: Exclusions
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
             cardExcl.Location = new Point(pad, y);
-            cardExcl.Size = new Size(cardW, 152);
+            cardExcl.Size = new Size(cardW, 146);
 
-            AddCardHeader(cardExcl, "Исключения для игр и приложений", 16, 10);
+            AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 16, 10);
 
             _exclusionsList = new ExclusionsListControl(_theme);
-            _exclusionsList.Location = new Point(16, 33);
-            _exclusionsList.Size = new Size(cardW - 32, 72);
+            _exclusionsList.EmptyText = Localizer.T("excl.empty");
+            _exclusionsList.AutoBadgeText = Localizer.T("excl.auto_badge");
+            _exclusionsList.Location = new Point(16, 32);
+            _exclusionsList.Size = new Size(cardW - 32, 68);
             _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
             cardExcl.Controls.Add(_exclusionsList);
 
-            int btnY = 113;
+            int btnY = 108;
             int innerW = cardW - 32;
             int bGap = 8;
             int btnW = (innerW - bGap * 2) / 3;
             int lastW = innerW - btnW * 2 - bGap * 2;
 
             _btnScanGames = new ModernButton(_theme);
-            _btnScanGames.Text = "Найти игры";
+            _btnScanGames.Text = Localizer.T("excl.scan");
             _btnScanGames.Location = new Point(16, btnY);
             _btnScanGames.Size = new Size(btnW, 29);
             _btnScanGames.Click += OnScanGamesClick;
 
             _btnAddRunning = new ModernButton(_theme);
-            _btnAddRunning.Text = "+ Из запущенных";
+            _btnAddRunning.Text = Localizer.T("excl.running");
             _btnAddRunning.Location = new Point(16 + btnW + bGap, btnY);
             _btnAddRunning.Size = new Size(btnW, 29);
             _btnAddRunning.Click += OnAddRunningClick;
 
             _btnAddManual = new ModernButton(_theme);
-            _btnAddManual.Text = "+ Вручную";
+            _btnAddManual.Text = Localizer.T("excl.manual");
             _btnAddManual.Location = new Point(16 + (btnW + bGap) * 2, btnY);
             _btnAddManual.Size = new Size(lastW, 29);
             _btnAddManual.Click += OnAddManualClick;
@@ -338,7 +377,7 @@ namespace ShakeCursor
 
             // Footer
             Label lblAuthor = new Label();
-            lblAuthor.Text = "ShakeCursor v1.2 · SystemFix";
+            lblAuthor.Text = "ShakeCursor v1.3 · SystemFix";
             lblAuthor.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
@@ -347,13 +386,13 @@ namespace ShakeCursor
             Controls.Add(lblAuthor);
 
             _btnClose = new ModernButton(_theme);
-            _btnClose.Text = "Закрыть";
+            _btnClose.Text = Localizer.T("footer.close");
             _btnClose.Location = new Point(ClientSize.Width - pad - 94, y);
             _btnClose.Size = new Size(94, 32);
             _btnClose.Click += delegate { Hide(); };
 
             _btnPreview = new ModernButton(_theme);
-            _btnPreview.Text = "Проверить эффект";
+            _btnPreview.Text = Localizer.T("footer.preview");
             _btnPreview.IsPrimary = true;
             _btnPreview.Location = new Point(_btnClose.Left - 156, y);
             _btnPreview.Size = new Size(146, 32);
@@ -369,7 +408,6 @@ namespace ShakeCursor
             Controls.Add(_btnPreview);
             Controls.Add(_btnClose);
 
-            // Keep bottom margin cleanly equal to side/top padding (18px)
             ClientSize = new Size(540, y + 32 + pad);
         }
 
@@ -389,7 +427,7 @@ namespace ShakeCursor
         {
             Label lblTitle = new Label();
             lblTitle.Text = title;
-            lblTitle.Font = new Font("Segoe UI", 9.2F, FontStyle.Regular);
+            lblTitle.Font = new Font("Segoe UI", 9.1F, FontStyle.Regular);
             lblTitle.ForeColor = _theme.TextPrimary;
             lblTitle.BackColor = _theme.CardBg;
             lblTitle.AutoSize = true;
@@ -397,14 +435,14 @@ namespace ShakeCursor
 
             Label lblSub = new Label();
             lblSub.Text = subtitle;
-            lblSub.Font = new Font("Segoe UI", 8.0F, FontStyle.Regular);
+            lblSub.Font = new Font("Segoe UI", 7.9F, FontStyle.Regular);
             lblSub.ForeColor = _theme.TextMuted;
             lblSub.BackColor = _theme.CardBg;
             lblSub.AutoSize = true;
-            lblSub.Location = new Point(16, y + 18);
+            lblSub.Location = new Point(16, y + 17);
 
             ToggleSwitch toggle = new ToggleSwitch(_theme);
-            toggle.Location = new Point(card.Width - 60, y + 6);
+            toggle.Location = new Point(card.Width - 60, y + 5);
             toggle.CheckedChanged += OnControlChanged;
 
             card.Controls.Add(lblTitle);
@@ -415,7 +453,7 @@ namespace ShakeCursor
             {
                 Panel div = new Panel();
                 div.BackColor = _theme.Divider;
-                div.Location = new Point(16, y + 39);
+                div.Location = new Point(16, y + 37);
                 div.Size = new Size(card.Width - 32, 1);
                 card.Controls.Add(div);
             }
@@ -443,9 +481,13 @@ namespace ShakeCursor
             {
                 _settings.Normalize();
                 _statusPill.Active = _settings.Enabled;
+                _langPill.LanguageSetting = _settings.Language;
+
                 _tglAutoStart.SetCheckedSilently(_settings.AutoStart);
                 _tglPauseFullscreen.SetCheckedSilently(_settings.PauseInFullscreen);
                 _tglAutoDetectGames.SetCheckedSilently(_settings.AutoDetectGames);
+                _tglDoubleCtrl.SetCheckedSilently(_settings.DoubleCtrlLocate);
+                _tglTeleport.SetCheckedSilently(_settings.MonitorTeleportHotkey);
 
                 _sliderSensitivity.Value = _settings.Sensitivity;
                 UpdateSensitivityBadge(_settings.Sensitivity);
@@ -472,9 +514,9 @@ namespace ShakeCursor
         private void UpdateSensitivityBadge(int value)
         {
             string desc;
-            if (value <= 3) desc = "Низкая";
-            else if (value <= 7) desc = "Средняя";
-            else desc = "Высокая";
+            if (value <= 3) desc = Localizer.T("sens.low");
+            else if (value <= 7) desc = Localizer.T("sens.mid");
+            else desc = Localizer.T("sens.high");
             _lblSensBadge.Text = value.ToString() + " · " + desc;
         }
 
@@ -505,6 +547,8 @@ namespace ShakeCursor
             _settings.AutoStart = _tglAutoStart.Checked;
             _settings.PauseInFullscreen = _tglPauseFullscreen.Checked;
             _settings.AutoDetectGames = _tglAutoDetectGames.Checked;
+            _settings.DoubleCtrlLocate = _tglDoubleCtrl.Checked;
+            _settings.MonitorTeleportHotkey = _tglTeleport.Checked;
             _settings.Sensitivity = _sliderSensitivity.Value;
             _settings.MaxScale = _sliderMaxScale.Value / 2.0;
             _settings.Normalize();
@@ -609,12 +653,12 @@ namespace ShakeCursor
                 }
             }
 
-            using (Form dialog = CreateThemedDialog("Найденные игры", 480, 360))
+            using (Form dialog = CreateThemedDialog(Localizer.T("dlg.scan.title"), 480, 360))
             {
                 Label lbl = new Label();
                 lbl.Text = candidates.Count > 0
-                    ? "Отметь игры, которые нужно добавить в исключения:"
-                    : "Новых игр не найдено (или они уже в списке исключений).";
+                    ? Localizer.T("dlg.scan.hint")
+                    : Localizer.T("dlg.scan.empty");
                 lbl.ForeColor = _theme.TextSecondary;
                 lbl.BackColor = _theme.WindowBg;
                 lbl.AutoSize = true;
@@ -680,7 +724,7 @@ namespace ShakeCursor
                 }
 
                 ModernButton btnToggleAll = new ModernButton(_theme);
-                btnToggleAll.Text = "Снять все";
+                btnToggleAll.Text = Localizer.T("dlg.scan.uncheck_all");
                 btnToggleAll.Location = new Point(16, 310);
                 btnToggleAll.Size = new Size(108, 32);
                 btnToggleAll.Enabled = candidates.Count > 0;
@@ -692,11 +736,13 @@ namespace ShakeCursor
                     {
                         list.SetItemChecked(i, allChecked);
                     }
-                    btnToggleAll.Text = allChecked ? "Снять все" : "Выбрать все";
+                    btnToggleAll.Text = allChecked
+                        ? Localizer.T("dlg.scan.uncheck_all")
+                        : Localizer.T("dlg.scan.check_all");
                 };
 
                 ModernButton btnAdd = new ModernButton(_theme);
-                btnAdd.Text = "Добавить выбранные";
+                btnAdd.Text = Localizer.T("dlg.scan.add_selected");
                 btnAdd.IsPrimary = true;
                 btnAdd.Enabled = candidates.Count > 0;
                 btnAdd.Location = new Point(214, 310);
@@ -708,7 +754,7 @@ namespace ShakeCursor
                 };
 
                 ModernButton btnCancel = new ModernButton(_theme);
-                btnCancel.Text = "Закрыть";
+                btnCancel.Text = Localizer.T("footer.close");
                 btnCancel.Location = new Point(376, 310);
                 btnCancel.Size = new Size(88, 32);
                 btnCancel.Click += delegate
@@ -796,7 +842,7 @@ namespace ShakeCursor
                 }
             }
 
-            using (Form dialog = CreateThemedDialog("Выберите запущенное приложение", 450, 326))
+            using (Form dialog = CreateThemedDialog(Localizer.T("dlg.running.title"), 450, 326))
             {
                 ListBox list = new ListBox();
                 list.Location = new Point(16, 16);
@@ -830,7 +876,7 @@ namespace ShakeCursor
                 }
 
                 ModernButton btnOk = new ModernButton(_theme);
-                btnOk.Text = "Добавить";
+                btnOk.Text = Localizer.T("dlg.add");
                 btnOk.IsPrimary = true;
                 btnOk.Location = new Point(242, 278);
                 btnOk.Size = new Size(96, 32);
@@ -842,7 +888,7 @@ namespace ShakeCursor
                 };
 
                 ModernButton btnCancel = new ModernButton(_theme);
-                btnCancel.Text = "Отмена";
+                btnCancel.Text = Localizer.T("dlg.cancel");
                 btnCancel.Location = new Point(346, 278);
                 btnCancel.Size = new Size(88, 32);
                 btnCancel.Click += delegate
@@ -885,10 +931,10 @@ namespace ShakeCursor
 
         private string ShowManualProcessDialog()
         {
-            using (Form dialog = CreateThemedDialog("Добавить исключение", 410, 142))
+            using (Form dialog = CreateThemedDialog(Localizer.T("dlg.manual.title"), 410, 142))
             {
                 Label lbl = new Label();
-                lbl.Text = "Имя процесса (например, cs2.exe):";
+                lbl.Text = Localizer.T("dlg.manual.hint");
                 lbl.ForeColor = _theme.TextSecondary;
                 lbl.BackColor = _theme.WindowBg;
                 lbl.AutoSize = true;
@@ -902,15 +948,15 @@ namespace ShakeCursor
                 txt.BorderStyle = BorderStyle.FixedSingle;
 
                 ModernButton btnBrowse = new ModernButton(_theme);
-                btnBrowse.Text = "Обзор...";
+                btnBrowse.Text = Localizer.T("dlg.manual.browse");
                 btnBrowse.Location = new Point(310, 39);
                 btnBrowse.Size = new Size(84, 30);
                 btnBrowse.Click += delegate
                 {
                     using (OpenFileDialog ofd = new OpenFileDialog())
                     {
-                        ofd.Title = "Выберите исполняемый файл";
-                        ofd.Filter = "Программы (*.exe)|*.exe|Все файлы (*.*)|*.*";
+                        ofd.Title = Localizer.T("dlg.manual.file_title");
+                        ofd.Filter = Localizer.T("dlg.manual.file_filter");
                         ofd.CheckFileExists = true;
                         if (ofd.ShowDialog(dialog) == DialogResult.OK)
                         {
@@ -920,7 +966,7 @@ namespace ShakeCursor
                 };
 
                 ModernButton btnOk = new ModernButton(_theme);
-                btnOk.Text = "Добавить";
+                btnOk.Text = Localizer.T("dlg.add");
                 btnOk.IsPrimary = true;
                 btnOk.Location = new Point(202, 92);
                 btnOk.Size = new Size(96, 32);
@@ -931,7 +977,7 @@ namespace ShakeCursor
                 };
 
                 ModernButton btnCancel = new ModernButton(_theme);
-                btnCancel.Text = "Отмена";
+                btnCancel.Text = Localizer.T("dlg.cancel");
                 btnCancel.Location = new Point(306, 92);
                 btnCancel.Size = new Size(88, 32);
                 btnCancel.Click += delegate

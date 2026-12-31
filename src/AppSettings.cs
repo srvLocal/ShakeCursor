@@ -44,6 +44,15 @@ namespace ShakeCursor
         [DataMember]
         public List<string> AutoAddedProcesses { get; set; }
 
+        [DataMember]
+        public string Language { get; set; }
+
+        [DataMember]
+        public bool DoubleCtrlLocate { get; set; }
+
+        [DataMember]
+        public bool MonitorTeleportHotkey { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -69,6 +78,9 @@ namespace ShakeCursor
             ExcludedProcesses = new List<string>();
             AutoExcludedWhitelist = new List<string>();
             AutoAddedProcesses = new List<string>();
+            Language = "Auto";
+            DoubleCtrlLocate = false;
+            MonitorTeleportHotkey = true;
         }
 
         public void Normalize()
@@ -96,6 +108,7 @@ namespace ShakeCursor
             }
 
             CursorStyle = NormalizeCursorStyle(CursorStyle);
+            Language = Localizer.NormalizeLanguageSetting(Language);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
             AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
@@ -313,6 +326,9 @@ namespace ShakeCursor
             copy.Sensitivity = Sensitivity;
             copy.MaxScale = MaxScale;
             copy.CursorStyle = CursorStyle;
+            copy.Language = Language;
+            copy.DoubleCtrlLocate = DoubleCtrlLocate;
+            copy.MonitorTeleportHotkey = MonitorTeleportHotkey;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());

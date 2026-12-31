@@ -772,6 +772,7 @@ namespace ShakeCursor
         private int _hoverIndex = -1;
         private bool _hoverRemove;
         private string _emptyText = "Пока пусто — игры добавятся сами или нажми «Найти игры»";
+        private string _autoBadgeText = "авто";
 
         public event Action<string> RemoveRequested;
 
@@ -779,6 +780,12 @@ namespace ShakeCursor
         {
             get { return _emptyText; }
             set { _emptyText = value ?? string.Empty; Invalidate(); }
+        }
+
+        public string AutoBadgeText
+        {
+            get { return _autoBadgeText; }
+            set { _autoBadgeText = string.IsNullOrEmpty(value) ? "auto" : value; Invalidate(); }
         }
 
         public ExclusionsListControl(ThemePalette theme)
@@ -990,7 +997,7 @@ namespace ShakeCursor
 
                                 TextRenderer.DrawText(
                                     g,
-                                    "авто",
+                                    _autoBadgeText,
                                     badgeFont,
                                     new Rectangle(badgeX, badgeY, badgeW, badgeH),
                                     _theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.AccentPressed,
@@ -1135,7 +1142,7 @@ namespace ShakeCursor
                 g.FillEllipse(dot, 12.0f, (Height - 7.0f) / 2.0f, 7.0f, 7.0f);
             }
 
-            string text = _active ? "Активен" : "На паузе";
+            string text = _active ? Localizer.T("status.active") : Localizer.T("status.paused");
             Rectangle textRect = new Rectangle(22, 0, Width - 26, Height);
             TextRenderer.DrawText(
                 g,
@@ -1143,6 +1150,91 @@ namespace ShakeCursor
                 Font,
                 textRect,
                 fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+    }
+
+    public sealed class LanguagePillButton : Control
+    {
+        private readonly ThemePalette _theme;
+        private string _languageSetting = "Auto";
+        private bool _hovered;
+
+        public string LanguageSetting
+        {
+            get { return _languageSetting; }
+            set
+            {
+                _languageSetting = Localizer.NormalizeLanguageSetting(value);
+                Invalidate();
+            }
+        }
+
+        public LanguagePillButton(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer, true);
+            Size = new Size(56, 28);
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 8.4F, FontStyle.Bold);
+        }
+
+        public string NextSetting()
+        {
+            if (_languageSetting == "Auto") return "ru";
+            if (_languageSetting == "ru") return "en";
+            return "Auto";
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.WindowBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            Color bg = _hovered ? _theme.SurfaceHover : _theme.SurfaceSubtle;
+            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, (Height - 2.0f) / 2.0f))
+            {
+                using (SolidBrush fill = new SolidBrush(bg))
+                {
+                    g.FillPath(fill, path);
+                }
+                using (Pen pen = new Pen(_hovered ? _theme.ToggleOffBorder : _theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(pen, path);
+                }
+            }
+
+            string label = _languageSetting == "Auto"
+                ? Localizer.T("lang.auto")
+                : (_languageSetting == "ru" ? Localizer.T("lang.ru") : Localizer.T("lang.en"));
+
+            TextRenderer.DrawText(
+                g,
+                label,
+                Font,
+                ClientRectangle,
+                _theme.TextSecondary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }

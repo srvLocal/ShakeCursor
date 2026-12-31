@@ -64,7 +64,7 @@ namespace ShakeCursor
             AppLogger.LogError("UI ThreadException", e.Exception);
             RestoreCursorSafely();
             MessageBox.Show(
-                "Произошла непредвиденная ошибка ShakeCursor:\n" + e.Exception.Message,
+                Localizer.F("error.unexpected", e.Exception.Message),
                 "ShakeCursor",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);

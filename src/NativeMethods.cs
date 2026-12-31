@@ -7,8 +7,15 @@ namespace ShakeCursor
     public static class NativeMethods
     {
         public const int WM_INPUT = 0x00FF;
+        public const int WM_HOTKEY = 0x0312;
         public const int WM_QUERYENDSESSION = 0x0011;
         public const int WM_ENDSESSION = 0x0016;
+
+        public const uint MOD_ALT = 0x0001;
+        public const uint MOD_CONTROL = 0x0002;
+        public const uint MOD_NOREPEAT = 0x4000;
+        public const uint VK_LEFT = 0x25;
+        public const uint VK_RIGHT = 0x27;
 
         public const int WS_POPUP = unchecked((int)0x80000000);
         public const int WS_CAPTION = 0x00C00000;
@@ -38,6 +45,10 @@ namespace ShakeCursor
         public const uint RIDEV_REMOVE = 0x00000001;
         public const ushort HID_USAGE_PAGE_GENERIC = 0x01;
         public const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
+        public const ushort HID_USAGE_GENERIC_KEYBOARD = 0x06;
+        public const uint RID_INPUT = 0x10000003;
+        public const uint RIM_TYPEKEYBOARD = 1;
+        public const ushort RI_KEY_BREAK = 0x0001;
 
         public const int CURSOR_SHOWING = 0x00000001;
 
@@ -139,6 +150,35 @@ namespace ShakeCursor
         }
 
         [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUTHEADER
+        {
+            public uint dwType;
+            public uint dwSize;
+            public IntPtr hDevice;
+            public IntPtr wParam;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWKEYBOARD
+        {
+            public ushort MakeCode;
+            public ushort Flags;
+            public ushort Reserved;
+            public ushort VKey;
+            public uint Message;
+            public uint ExtraInformation;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUT_KEYBOARD
+        {
+            public RAWINPUTHEADER header;
+            public RAWKEYBOARD keyboard;
+        }
+
+        public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);
+
+        [StructLayout(LayoutKind.Sequential)]
         public struct ICONINFO
         {
             public bool fIcon;
@@ -159,6 +199,26 @@ namespace ShakeCursor
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool GetCursorPos(out POINT lpPoint);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool SetCursorPos(int X, int Y);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern uint GetRawInputData(
+            IntPtr hRawInput,
+            uint uiCommand,
+            IntPtr pData,
+            ref uint pcbSize,
+            uint cbSizeHeader);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr lprcClip, MonitorEnumProc lpfnEnum, IntPtr dwData);
 
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool GetCursorInfo(ref CURSORINFO pci);

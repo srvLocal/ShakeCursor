@@ -90,6 +90,26 @@ namespace ShakeCursor
             }
         }
 
+        public void BoostTarget(long nowMs, double desiredScale)
+        {
+            double clamped = Math.Max(1.0, desiredScale);
+            if (_phase == AnimationPhase.Idle || _phase == AnimationPhase.Shrinking)
+            {
+                Trigger(nowMs, clamped);
+                return;
+            }
+
+            _lastActivityMs = nowMs;
+            if (clamped > _targetScale + 0.05)
+            {
+                _phase = AnimationPhase.Growing;
+                _startScale = _currentScale;
+                _targetScale = clamped;
+                _phaseStartMs = nowMs;
+                _phaseDurationMs = 90.0;
+            }
+        }
+
         public void DismissFast(long nowMs)
         {
             if (_phase == AnimationPhase.Growing || _phase == AnimationPhase.Holding)

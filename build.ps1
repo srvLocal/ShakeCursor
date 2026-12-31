@@ -175,8 +175,11 @@ if ($Test) {
     Write-Host 'Compiling unit tests...' -ForegroundColor Cyan
     $testSources = @(
         (Join-Path $SrcDir 'AppLogger.cs'),
+        (Join-Path $SrcDir 'Localizer.cs'),
         (Join-Path $SrcDir 'AppSettings.cs'),
         (Join-Path $SrcDir 'ShakeDetector.cs'),
+        (Join-Path $SrcDir 'DoubleTapDetector.cs'),
+        (Join-Path $SrcDir 'MonitorNavigator.cs'),
         (Join-Path $SrcDir 'AnimationStateMachine.cs'),
         (Join-Path $SrcDir 'GameDetector.cs'),
         (Join-Path $SrcDir 'GameGuard.cs'),

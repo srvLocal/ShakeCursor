@@ -1,0 +1,240 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace ShakeCursor
+{
+    public static class Localizer
+    {
+        private static string _activeLanguage = "ru";
+
+        private static readonly Dictionary<string, string> Ru = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "app.subtitle", "Увеличение курсора при встряхивании" },
+            { "window.settings_title", "ShakeCursor — Настройки" },
+            { "status.active", "Активен" },
+            { "status.paused", "На паузе" },
+            { "tray.active_tooltip", "ShakeCursor — Активен" },
+            { "tray.paused_tooltip", "ShakeCursor — На паузе" },
+            { "tray.settings", "Настройки…" },
+            { "tray.pause", "Пауза" },
+            { "tray.resume", "Возобновить" },
+            { "tray.exit", "Выход" },
+            { "lang.auto", "Авто" },
+            { "lang.ru", "RU" },
+            { "lang.en", "EN" },
+
+            { "card.general", "Общие настройки" },
+            { "general.autostart.title", "Запускать вместе с Windows" },
+            { "general.autostart.sub", "Утилита стартует тихо в области уведомлений" },
+            { "general.fullscreen.title", "Автопауза в полноэкранном режиме" },
+            { "general.fullscreen.sub", "Не мешает в играх, фильмах и презентациях" },
+            { "general.autogames.title", "Автоопределение игр" },
+            { "general.autogames.sub", "Steam, Epic, Riot и др. — добавляет игры сам" },
+            { "general.doublectrl.title", "Поиск по двойному Ctrl" },
+            { "general.doublectrl.sub", "Увеличивает курсор без движения мыши" },
+            { "general.teleport.title", "Переброс на другой монитор" },
+            { "general.teleport.sub", "Ctrl + Alt + ← / → переносит и подсвечивает курсор" },
+
+            { "card.appearance", "Внешний вид и отклик" },
+            { "banner.style.title", "Определён системный стиль Windows" },
+            { "banner.style.sub", "При встряхивании увеличивается твой цветной/тёмный курсор" },
+            { "banner.custom.title", "Определён кастомный курсор" },
+            { "banner.custom.title_file", "Определён кастомный курсор ({0})" },
+            { "banner.custom.sub", "При встряхивании увеличивается именно твой курсор" },
+            { "banner.default.title", "Авторежим — стандартный курсор Windows" },
+            { "banner.default.sub", "Если поставишь кастомный курсор, программа подхватит его сама" },
+            { "slider.sensitivity", "Чувствительность" },
+            { "slider.maxscale", "Макс. размер" },
+            { "sens.low", "Низкая" },
+            { "sens.mid", "Средняя" },
+            { "sens.high", "Высокая" },
+
+            { "card.exclusions", "Исключения для игр и приложений" },
+            { "excl.empty", "Пока пусто — игры добавятся сами или нажми «Найти игры»" },
+            { "excl.auto_badge", "авто" },
+            { "excl.scan", "Найти игры" },
+            { "excl.running", "+ Из запущенных" },
+            { "excl.manual", "+ Вручную" },
+
+            { "footer.preview", "Проверить эффект" },
+            { "footer.close", "Закрыть" },
+
+            { "dlg.scan.title", "Найденные игры" },
+            { "dlg.scan.hint", "Отметь игры, которые нужно добавить в исключения:" },
+            { "dlg.scan.empty", "Новых игр не найдено (или они уже в списке исключений)." },
+            { "dlg.scan.uncheck_all", "Снять все" },
+            { "dlg.scan.check_all", "Выбрать все" },
+            { "dlg.scan.add_selected", "Добавить выбранные" },
+
+            { "dlg.running.title", "Выберите запущенное приложение" },
+            { "dlg.add", "Добавить" },
+            { "dlg.cancel", "Отмена" },
+
+            { "dlg.manual.title", "Добавить исключение" },
+            { "dlg.manual.hint", "Имя процесса (например, cs2.exe):" },
+            { "dlg.manual.browse", "Обзор..." },
+            { "dlg.manual.file_title", "Выберите исполняемый файл" },
+            { "dlg.manual.file_filter", "Программы (*.exe)|*.exe|Все файлы (*.*)|*.*" },
+
+            { "error.unexpected", "Произошла непредвиденная ошибка ShakeCursor:\n{0}" }
+        };
+
+        private static readonly Dictionary<string, string> En = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { "app.subtitle", "Shake mouse pointer to locate it" },
+            { "window.settings_title", "ShakeCursor — Settings" },
+            { "status.active", "Active" },
+            { "status.paused", "Paused" },
+            { "tray.active_tooltip", "ShakeCursor — Active" },
+            { "tray.paused_tooltip", "ShakeCursor — Paused" },
+            { "tray.settings", "Settings…" },
+            { "tray.pause", "Pause" },
+            { "tray.resume", "Resume" },
+            { "tray.exit", "Exit" },
+            { "lang.auto", "Auto" },
+            { "lang.ru", "RU" },
+            { "lang.en", "EN" },
+
+            { "card.general", "General" },
+            { "general.autostart.title", "Launch at Windows startup" },
+            { "general.autostart.sub", "Starts silently in the system tray" },
+            { "general.fullscreen.title", "Auto-pause in fullscreen" },
+            { "general.fullscreen.sub", "Stays out of the way in games, videos, and presentations" },
+            { "general.autogames.title", "Auto-detect games" },
+            { "general.autogames.sub", "Steam, Epic, Riot, etc. — auto-adds to exclusions" },
+            { "general.doublectrl.title", "Locate with double Ctrl" },
+            { "general.doublectrl.sub", "Enlarges cursor right from the keyboard" },
+            { "general.teleport.title", "Jump to adjacent monitor" },
+            { "general.teleport.sub", "Ctrl + Alt + ← / → moves and highlights cursor" },
+
+            { "card.appearance", "Appearance & Response" },
+            { "banner.style.title", "Windows pointer style detected" },
+            { "banner.style.sub", "Enlarges your active dark or colored Windows cursor" },
+            { "banner.custom.title", "Custom cursor detected" },
+            { "banner.custom.title_file", "Custom cursor detected ({0})" },
+            { "banner.custom.sub", "Enlarges your actual custom cursor on shake" },
+            { "banner.default.title", "Auto mode — standard Windows cursor" },
+            { "banner.default.sub", "Switch to a custom cursor anytime — ShakeCursor adapts automatically" },
+            { "slider.sensitivity", "Sensitivity" },
+            { "slider.maxscale", "Max size" },
+            { "sens.low", "Low" },
+            { "sens.mid", "Medium" },
+            { "sens.high", "High" },
+
+            { "card.exclusions", "Game & App Exclusions" },
+            { "excl.empty", "Empty — games are added automatically or click \"Find games\"" },
+            { "excl.auto_badge", "auto" },
+            { "excl.scan", "Find games" },
+            { "excl.running", "+ From running" },
+            { "excl.manual", "+ Add manually" },
+
+            { "footer.preview", "Test effect" },
+            { "footer.close", "Close" },
+
+            { "dlg.scan.title", "Discovered Games" },
+            { "dlg.scan.hint", "Select the games to add to exclusions:" },
+            { "dlg.scan.empty", "No new games found (or they are already excluded)." },
+            { "dlg.scan.uncheck_all", "Uncheck all" },
+            { "dlg.scan.check_all", "Check all" },
+            { "dlg.scan.add_selected", "Add selected" },
+
+            { "dlg.running.title", "Select a running application" },
+            { "dlg.add", "Add" },
+            { "dlg.cancel", "Cancel" },
+
+            { "dlg.manual.title", "Add exclusion" },
+            { "dlg.manual.hint", "Process name (e.g., cs2.exe):" },
+            { "dlg.manual.browse", "Browse..." },
+            { "dlg.manual.file_title", "Select executable" },
+            { "dlg.manual.file_filter", "Programs (*.exe)|*.exe|All files (*.*)|*.*" },
+
+            { "error.unexpected", "Unexpected ShakeCursor error:\n{0}" }
+        };
+
+        public static string ActiveLanguage
+        {
+            get { return _activeLanguage; }
+        }
+
+        public static string NormalizeLanguageSetting(string raw)
+        {
+            if (string.Equals(raw, "ru", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ru";
+            }
+            if (string.Equals(raw, "en", StringComparison.OrdinalIgnoreCase))
+            {
+                return "en";
+            }
+            return "Auto";
+        }
+
+        public static string ResolveLanguage(string setting, string uiCultureTwoLetterIso)
+        {
+            string normalized = NormalizeLanguageSetting(setting);
+            if (normalized == "ru")
+            {
+                return "ru";
+            }
+            if (normalized == "en")
+            {
+                return "en";
+            }
+
+            if (string.Equals(uiCultureTwoLetterIso, "ru", StringComparison.OrdinalIgnoreCase))
+            {
+                return "ru";
+            }
+            return "en";
+        }
+
+        public static void SetLanguage(string setting)
+        {
+            string iso = "en";
+            try
+            {
+                iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            }
+            catch
+            {
+                iso = "en";
+            }
+
+            _activeLanguage = ResolveLanguage(setting, iso);
+        }
+
+        public static string T(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+            {
+                return string.Empty;
+            }
+
+            Dictionary<string, string> primary = _activeLanguage == "ru" ? Ru : En;
+            Dictionary<string, string> fallback = _activeLanguage == "ru" ? En : Ru;
+
+            string value;
+            if (primary.TryGetValue(key, out value))
+            {
+                return value;
+            }
+            if (fallback.TryGetValue(key, out value))
+            {
+                return value;
+            }
+            return key;
+        }
+
+        public static string F(string key, params object[] args)
+        {
+            string fmt = T(key);
+            return string.Format(CultureInfo.InvariantCulture, fmt, args);
+        }
+
+        public static ICollection<string> GetKeys(string lang)
+        {
+            return string.Equals(lang, "ru", StringComparison.OrdinalIgnoreCase) ? Ru.Keys : En.Keys;
+        }
+    }
+}
