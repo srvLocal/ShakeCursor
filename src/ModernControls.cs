@@ -2506,18 +2506,32 @@ namespace ShakeCursor
             // Submenu chevron is rendered in OnRenderMenuItemBackground to avoid ArrowRectangle clipping on partial repaints
         }
 
+        private static int GetVisibleItemWidth(ToolStripItem item, ToolStrip toolStrip)
+        {
+            if (toolStrip != null && toolStrip.ClientSize.Width > 0)
+            {
+                int avail = toolStrip.ClientSize.Width - item.Bounds.Left;
+                if (avail > 0)
+                {
+                    return Math.Min(item.Width, avail);
+                }
+            }
+            return item.Width;
+        }
+
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             TrayMenuIconKind icon = (e.Item.Tag is TrayMenuIconKind) ? (TrayMenuIconKind)e.Item.Tag : TrayMenuIconKind.None;
             ToolStripMenuItem mi = e.Item as ToolStripMenuItem;
             bool isChecked = (mi != null && mi.Checked);
+            int visibleW = GetVisibleItemWidth(e.Item, e.ToolStrip);
 
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             if (e.Item.Selected && e.Item.Enabled)
             {
-                RectangleF rect = new RectangleF(6.0f, 1.0f, e.Item.Width - 12.0f, e.Item.Height - 2.0f);
+                RectangleF rect = new RectangleF(6.0f, 1.0f, Math.Max(10, visibleW - 12.0f), e.Item.Height - 2.0f);
                 Color hoverColor;
                 if (icon == TrayMenuIconKind.Exit || icon == TrayMenuIconKind.Reset)
                 {
@@ -2568,7 +2582,7 @@ namespace ShakeCursor
 
             if (mi != null && mi.HasDropDownItems)
             {
-                float cx = e.Item.Width - 18.0f;
+                float cx = visibleW - 18.0f;
                 float cy = e.Item.Height / 2.0f;
                 Color arrowColor = e.Item.Selected ? _theme.TextPrimary : _theme.TextSecondary;
                 using (Pen arrowPen = new Pen(arrowColor, 1.4f))
@@ -2593,7 +2607,7 @@ namespace ShakeCursor
                 int y = e.Item.Height - 1;
                 using (Pen div = new Pen(hairline, 1.0f))
                 {
-                    g.DrawLine(div, 40, y, e.Item.Width - 14, y);
+                    g.DrawLine(div, 40, y, Math.Max(42, visibleW - 14), y);
                 }
             }
         }
@@ -2803,7 +2817,8 @@ namespace ShakeCursor
             {
                 e.TextColor = _theme.TextPrimary;
             }
-            e.TextRectangle = new Rectangle(40, 0, Math.Max(10, e.Item.Width - 58), e.Item.Height);
+            int visibleW = GetVisibleItemWidth(e.Item, e.ToolStrip);
+            e.TextRectangle = new Rectangle(40, 0, Math.Max(10, visibleW - 64), e.Item.Height);
             e.TextFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             base.OnRenderItemText(e);
         }

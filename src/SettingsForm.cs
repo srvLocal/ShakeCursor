@@ -666,6 +666,7 @@ namespace ShakeCursor
         {
             Label lbl = new Label();
             lbl.Text = text.ToUpperInvariant();
+            lbl.UseMnemonic = false;
             lbl.Font = new Font("Segoe UI", 7.4F, FontStyle.Bold);
             lbl.ForeColor = _theme.TextMuted;
             lbl.BackColor = _theme.CardBg;
@@ -821,7 +822,7 @@ namespace ShakeCursor
             _profileMenu.MinimumSize = new Size(216, 0);
             _profileMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
-            Padding itemPad = new Padding(32, 6, 18, 6);
+            Padding itemPad = new Padding(16, 6, 14, 6);
 
             ToolStripMenuItem miExport = new ToolStripMenuItem(Localizer.T("profile.export"));
             miExport.Tag = TrayMenuIconKind.Export;

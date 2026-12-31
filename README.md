@@ -27,6 +27,23 @@
 
 **ShakeCursor** brings macOS's signature *"shake mouse pointer to locate"* feature to **Windows 11** as a tiny, native, zero-dependency utility crafted with a restrained Carbon/Porcelain Fluent interface. Built using Windows' built-in .NET Framework 4.8 compiler (`csc.exe`), it runs at 0% idle CPU and uses zero global hooks.
 
+## Screenshots
+
+<p align="center">
+  <table>
+    <tr>
+      <td align="center" valign="top">
+        <img src="assets/settings-dark.png" alt="ShakeCursor v1.6 Settings" width="440" /><br/>
+        <sub><b>Settings</b> · Live cursor preview, ring colors &amp; auto-exclusions</sub>
+      </td>
+      <td align="center" valign="top">
+        <img src="assets/tray-menu-dark.png" alt="ShakeCursor v1.6 Tray Menu" width="240" /><br/>
+        <sub><b>System Tray Menu</b> · Status header, timed pause &amp; click highlight</sub>
+      </td>
+    </tr>
+  </table>
+</p>
+
 ## Features
 
 - **Dynamic VSync shake scaling:** Gentle shakes grow moderately; vigorous shakes expand up to your configured maximum (`2.0x–7.0x`), smoothly paced to your monitor's refresh rate via `DwmFlush` (60–240 Hz).
@@ -103,7 +120,7 @@ If the process is ever force-killed mid-animation via Task Manager, simply relau
 src/         Native C# 5 application source (Raw Input, DIBSection overlay, .ani parser, Fluent UI)
 installer/   Graphical Setup & Uninstaller embedding ShakeCursor.exe
 tests/       44 unit tests covering shake physics, animation, .ani parsing, settings, and layouts
-assets/      Repository vector artwork (banner.svg)
+assets/      Repository banner and v1.6 UI screenshots
 build.ps1    Zero-dependency build & test script using built-in .NET Framework 4.8 csc.exe
 ```
 

@@ -138,7 +138,7 @@ namespace ShakeCursor
             _menuHeaderHost.Padding = Padding.Empty;
             _menuHeaderHost.Size = new Size(232, 46);
 
-            Padding itemPad = new Padding(32, 6, 18, 6);
+            Padding itemPad = new Padding(16, 6, 14, 6);
 
             _menuUpdateAvailable = new ToolStripMenuItem();
             _menuUpdateAvailable.Tag = TrayMenuIconKind.Update;
