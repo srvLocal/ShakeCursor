@@ -118,6 +118,40 @@ namespace ShakeCursor
             @"\games\"
         };
 
+        private static readonly HashSet<string> KnownProtectedGames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "valorant.exe",
+            "valorant-win64-shipping.exe",
+            "fortniteclient-win64-shipping.exe",
+            "cs2.exe",
+            "dota2.exe",
+            "league of legends.exe",
+            "r5apex.exe",
+            "r5apex_dx12.exe",
+            "tslgame.exe",
+            "rainbowsix.exe",
+            "rainbowsix_vulkan.exe",
+            "destiny2.exe",
+            "overwatch.exe",
+            "escapefromtarkov.exe",
+            "rustclient.exe",
+            "helldivers2.exe",
+            "deadlock.exe",
+            "marvel-win64-shipping.exe",
+            "genshinimpact.exe",
+            "starrail.exe",
+            "zenlesszonezero.exe",
+            "worldoftanks.exe",
+            "aces.exe",
+            "cod.exe",
+            "bf2042.exe",
+            "eldenring.exe",
+            "cyberpunk2077.exe",
+            "gta5.exe",
+            "gta5_enhanced.exe",
+            "rdr2.exe"
+        };
+
         private static readonly object CacheLock = new object();
         private static List<string> _cachedSteamRoots;
         private static DateTime _cacheExpiresUtc = DateTime.MinValue;
@@ -174,6 +208,17 @@ namespace ShakeCursor
             }
 
             return false;
+        }
+
+        public static bool IsKnownProtectedGameExecutable(string exeName)
+        {
+            string normalized = AppSettings.NormalizeProcessName(exeName);
+            if (normalized.Length == 0 || IsIgnoredUtilityExecutable(normalized))
+            {
+                return false;
+            }
+
+            return KnownProtectedGames.Contains(normalized);
         }
 
         public static bool IsGameExecutablePath(string fullPath, IList<string> extraLibraryRoots)

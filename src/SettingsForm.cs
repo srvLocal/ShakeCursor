@@ -29,12 +29,10 @@ namespace ShakeCursor
         private ModernSlider _sliderMaxScale;
         private Label _lblScaleBadge;
 
-        private ListBox _lstExclusions;
-        private Label _lblEmptyExclusions;
+        private ExclusionsListControl _exclusionsList;
         private ModernButton _btnScanGames;
         private ModernButton _btnAddRunning;
         private ModernButton _btnAddManual;
-        private ModernButton _btnRemove;
 
         private ModernButton _btnPreview;
         private ModernButton _btnClose;
@@ -297,94 +295,50 @@ namespace ShakeCursor
             // Card 3: Исключения
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
             cardExcl.Location = new Point(pad, y);
-            cardExcl.Size = new Size(cardW, 134);
+            cardExcl.Size = new Size(cardW, 152);
 
             AddCardHeader(cardExcl, "Исключения для игр и приложений", 16, 10);
 
-            Panel listFrame = new Panel();
-            listFrame.Location = new Point(16, 33);
-            listFrame.Size = new Size(cardW - 32, 54);
-            listFrame.BackColor = _theme.PreviewBg;
-            listFrame.Paint += delegate(object s, PaintEventArgs pe)
-            {
-                using (Pen border = new Pen(_theme.CardBorder, 1.0f))
-                {
-                    pe.Graphics.DrawRectangle(border, 0, 0, listFrame.Width - 1, listFrame.Height - 1);
-                }
-            };
+            _exclusionsList = new ExclusionsListControl(_theme);
+            _exclusionsList.Location = new Point(16, 33);
+            _exclusionsList.Size = new Size(cardW - 32, 72);
+            _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
+            cardExcl.Controls.Add(_exclusionsList);
 
-            _lstExclusions = new ListBox();
-            _lstExclusions.BorderStyle = BorderStyle.None;
-            _lstExclusions.BackColor = _theme.PreviewBg;
-            _lstExclusions.ForeColor = _theme.TextPrimary;
-            _lstExclusions.DrawMode = DrawMode.OwnerDrawFixed;
-            _lstExclusions.ItemHeight = 22;
-            _lstExclusions.Location = new Point(2, 2);
-            _lstExclusions.Size = new Size(listFrame.Width - 4, listFrame.Height - 4);
-            _lstExclusions.IntegralHeight = false;
-            _lstExclusions.DrawItem += OnDrawExclusionItem;
-            _lstExclusions.SelectedIndexChanged += OnExclusionSelectionChanged;
-
-            _lblEmptyExclusions = new Label();
-            _lblEmptyExclusions.Text = "Пока пусто — игры добавятся сами или нажми «Найти игры»";
-            _lblEmptyExclusions.Font = new Font("Segoe UI", 8.2F, FontStyle.Regular);
-            _lblEmptyExclusions.ForeColor = _theme.TextMuted;
-            _lblEmptyExclusions.BackColor = _theme.PreviewBg;
-            _lblEmptyExclusions.AutoSize = false;
-            _lblEmptyExclusions.TextAlign = ContentAlignment.MiddleCenter;
-            _lblEmptyExclusions.Location = new Point(6, 4);
-            _lblEmptyExclusions.Size = new Size(listFrame.Width - 12, listFrame.Height - 8);
-
-            listFrame.Controls.Add(_lstExclusions);
-            listFrame.Controls.Add(_lblEmptyExclusions);
-            _lblEmptyExclusions.BringToFront();
-            cardExcl.Controls.Add(listFrame);
-
-            int btnY = 95;
+            int btnY = 113;
             int innerW = cardW - 32;
             int bGap = 8;
-            int wScan = 114;
-            int wRun = 132;
-            int wMan = 112;
-            int wDel = innerW - wScan - wRun - wMan - bGap * 3;
+            int btnW = (innerW - bGap * 2) / 3;
+            int lastW = innerW - btnW * 2 - bGap * 2;
 
             _btnScanGames = new ModernButton(_theme);
             _btnScanGames.Text = "Найти игры";
             _btnScanGames.Location = new Point(16, btnY);
-            _btnScanGames.Size = new Size(wScan, 29);
+            _btnScanGames.Size = new Size(btnW, 29);
             _btnScanGames.Click += OnScanGamesClick;
 
             _btnAddRunning = new ModernButton(_theme);
             _btnAddRunning.Text = "+ Из запущенных";
-            _btnAddRunning.Location = new Point(16 + wScan + bGap, btnY);
-            _btnAddRunning.Size = new Size(wRun, 29);
+            _btnAddRunning.Location = new Point(16 + btnW + bGap, btnY);
+            _btnAddRunning.Size = new Size(btnW, 29);
             _btnAddRunning.Click += OnAddRunningClick;
 
             _btnAddManual = new ModernButton(_theme);
             _btnAddManual.Text = "+ Вручную";
-            _btnAddManual.Location = new Point(16 + wScan + wRun + bGap * 2, btnY);
-            _btnAddManual.Size = new Size(wMan, 29);
+            _btnAddManual.Location = new Point(16 + (btnW + bGap) * 2, btnY);
+            _btnAddManual.Size = new Size(lastW, 29);
             _btnAddManual.Click += OnAddManualClick;
-
-            _btnRemove = new ModernButton(_theme);
-            _btnRemove.Text = "Удалить";
-            _btnRemove.IsDanger = true;
-            _btnRemove.Enabled = false;
-            _btnRemove.Location = new Point(16 + wScan + wRun + wMan + bGap * 3, btnY);
-            _btnRemove.Size = new Size(wDel, 29);
-            _btnRemove.Click += OnRemoveExclusionClick;
 
             cardExcl.Controls.Add(_btnScanGames);
             cardExcl.Controls.Add(_btnAddRunning);
             cardExcl.Controls.Add(_btnAddManual);
-            cardExcl.Controls.Add(_btnRemove);
 
             Controls.Add(cardExcl);
             y += cardExcl.Height + 12;
 
             // Footer
             Label lblAuthor = new Label();
-            lblAuthor.Text = "ShakeCursor v1.1 · SystemFix";
+            lblAuthor.Text = "ShakeCursor v1.2 · SystemFix";
             lblAuthor.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
@@ -482,33 +436,6 @@ namespace ShakeCursor
             CursorRenderer.DrawArrow(g, 13.0f, 7.0f, 25.0f, "Windows");
         }
 
-        private void OnDrawExclusionItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= _lstExclusions.Items.Count)
-            {
-                return;
-            }
-
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            using (SolidBrush bg = new SolidBrush(selected ? _theme.AccentSoft : _theme.PreviewBg))
-            {
-                g.FillRectangle(bg, e.Bounds);
-            }
-
-            string text = _lstExclusions.Items[e.Index].ToString();
-            Rectangle textRect = new Rectangle(e.Bounds.Left + 8, e.Bounds.Top, e.Bounds.Width - 16, e.Bounds.Height);
-            TextRenderer.DrawText(
-                g,
-                text,
-                Font,
-                textRect,
-                selected ? (_theme.IsDark ? Color.White : _theme.AccentPressed) : _theme.TextPrimary,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        }
-
         private void LoadFromSettings()
         {
             _loading = true;
@@ -516,9 +443,9 @@ namespace ShakeCursor
             {
                 _settings.Normalize();
                 _statusPill.Active = _settings.Enabled;
-                _tglAutoStart.Checked = _settings.AutoStart;
-                _tglPauseFullscreen.Checked = _settings.PauseInFullscreen;
-                _tglAutoDetectGames.Checked = _settings.AutoDetectGames;
+                _tglAutoStart.SetCheckedSilently(_settings.AutoStart);
+                _tglPauseFullscreen.SetCheckedSilently(_settings.PauseInFullscreen);
+                _tglAutoDetectGames.SetCheckedSilently(_settings.AutoDetectGames);
 
                 _sliderSensitivity.Value = _settings.Sensitivity;
                 UpdateSensitivityBadge(_settings.Sensitivity);
@@ -539,22 +466,7 @@ namespace ShakeCursor
 
         private void RefreshExclusionsList()
         {
-            _lstExclusions.BeginUpdate();
-            try
-            {
-                _lstExclusions.Items.Clear();
-                for (int i = 0; i < _settings.ExcludedProcesses.Count; i++)
-                {
-                    _lstExclusions.Items.Add(_settings.ExcludedProcesses[i]);
-                }
-            }
-            finally
-            {
-                _lstExclusions.EndUpdate();
-            }
-
-            _lblEmptyExclusions.Visible = _lstExclusions.Items.Count == 0;
-            _btnRemove.Enabled = _lstExclusions.SelectedIndex >= 0;
+            _exclusionsList.SetItems(_settings.ExcludedProcesses, _settings.IsAutoAdded);
         }
 
         private void UpdateSensitivityBadge(int value)
@@ -600,9 +512,13 @@ namespace ShakeCursor
             NotifySettingsChanged();
         }
 
-        private void OnExclusionSelectionChanged(object sender, EventArgs e)
+        private void OnRemoveExclusionByName(string item)
         {
-            _btnRemove.Enabled = _lstExclusions.SelectedIndex >= 0;
+            if (!string.IsNullOrEmpty(item) && _settings.RemoveExclusion(item))
+            {
+                RefreshExclusionsList();
+                NotifySettingsChanged();
+            }
         }
 
         private void OnScanGamesClick(object sender, EventArgs e)
@@ -661,21 +577,6 @@ namespace ShakeCursor
             }
         }
 
-        private void OnRemoveExclusionClick(object sender, EventArgs e)
-        {
-            if (_lstExclusions.SelectedIndex < 0)
-            {
-                return;
-            }
-
-            string item = _lstExclusions.SelectedItem as string;
-            if (!string.IsNullOrEmpty(item) && _settings.RemoveExclusion(item))
-            {
-                RefreshExclusionsList();
-                NotifySettingsChanged();
-            }
-        }
-
         private void NotifySettingsChanged()
         {
             Action<AppSettings> handler = SettingsChanged;
@@ -728,6 +629,50 @@ namespace ShakeCursor
                 list.BorderStyle = BorderStyle.FixedSingle;
                 list.CheckOnClick = true;
                 list.IntegralHeight = false;
+                list.ItemHeight = 28;
+                list.DrawMode = DrawMode.OwnerDrawFixed;
+                list.DrawItem += delegate(object senderObj, DrawItemEventArgs de)
+                {
+                    if (de.Index < 0 || de.Index >= list.Items.Count) return;
+                    Graphics dg = de.Graphics;
+                    dg.SmoothingMode = SmoothingMode.AntiAlias;
+                    bool isSel = (de.State & DrawItemState.Selected) == DrawItemState.Selected;
+                    bool isChk = list.GetItemChecked(de.Index);
+                    using (SolidBrush bgb = new SolidBrush(isSel ? _theme.AccentSoft : _theme.CardBg))
+                    {
+                        dg.FillRectangle(bgb, de.Bounds);
+                    }
+                    RectangleF cb = new RectangleF(de.Bounds.Left + 10, de.Bounds.Top + (de.Bounds.Height - 16) / 2.0f, 16, 16);
+                    using (GraphicsPath cbp = ThemePalette.CreateRoundedRectPath(cb.X, cb.Y, cb.Width, cb.Height, 4.0f))
+                    {
+                        using (SolidBrush cbf = new SolidBrush(isChk ? _theme.Accent : _theme.PreviewBg))
+                        {
+                            dg.FillPath(cbf, cbp);
+                        }
+                        using (Pen cbpPen = new Pen(isChk ? _theme.Accent : _theme.ToggleOffBorder, 1.2f))
+                        {
+                            dg.DrawPath(cbpPen, cbp);
+                        }
+                    }
+                    if (isChk)
+                    {
+                        using (Pen ck = new Pen(Color.White, 1.7f))
+                        {
+                            ck.StartCap = LineCap.Round;
+                            ck.EndCap = LineCap.Round;
+                            ck.LineJoin = LineJoin.Round;
+                            dg.DrawLines(ck, new PointF[]
+                            {
+                                new PointF(cb.Left + 3.8f, cb.Top + 8.3f),
+                                new PointF(cb.Left + 6.7f, cb.Top + 11.2f),
+                                new PointF(cb.Left + 12.2f, cb.Top + 5.2f)
+                            });
+                        }
+                    }
+                    Rectangle tr = new Rectangle(de.Bounds.Left + 34, de.Bounds.Top, de.Bounds.Width - 42, de.Bounds.Height);
+                    TextRenderer.DrawText(dg, list.Items[de.Index].ToString(), Font, tr, _theme.TextPrimary,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                };
 
                 for (int i = 0; i < candidates.Count; i++)
                 {
@@ -860,6 +805,22 @@ namespace ShakeCursor
                 list.ForeColor = _theme.TextPrimary;
                 list.BorderStyle = BorderStyle.FixedSingle;
                 list.IntegralHeight = false;
+                list.ItemHeight = 28;
+                list.DrawMode = DrawMode.OwnerDrawFixed;
+                list.DrawItem += delegate(object senderObj, DrawItemEventArgs de)
+                {
+                    if (de.Index < 0 || de.Index >= list.Items.Count) return;
+                    Graphics dg = de.Graphics;
+                    bool isSel = (de.State & DrawItemState.Selected) == DrawItemState.Selected;
+                    using (SolidBrush bgb = new SolidBrush(isSel ? _theme.AccentSoft : _theme.CardBg))
+                    {
+                        dg.FillRectangle(bgb, de.Bounds);
+                    }
+                    Rectangle tr = new Rectangle(de.Bounds.Left + 10, de.Bounds.Top, de.Bounds.Width - 20, de.Bounds.Height);
+                    TextRenderer.DrawText(dg, list.Items[de.Index].ToString(), Font, tr,
+                        isSel ? (_theme.IsDark ? Color.White : _theme.AccentPressed) : _theme.TextPrimary,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                };
 
                 List<string> keys = new List<string>(entries.Keys);
                 keys.Sort(StringComparer.OrdinalIgnoreCase);

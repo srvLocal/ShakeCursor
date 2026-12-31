@@ -27,13 +27,15 @@ namespace ShakeCursor
         public float HotspotRatioX { get; private set; }
         public float HotspotRatioY { get; private set; }
         public float AspectRatio { get; private set; }
+        public bool IsPixelArt { get; private set; }
 
-        public CapturedCursor(Bitmap image, float hotspotRatioX, float hotspotRatioY, float aspectRatio)
+        public CapturedCursor(Bitmap image, float hotspotRatioX, float hotspotRatioY, float aspectRatio, bool isPixelArt)
         {
             _image = image;
             HotspotRatioX = hotspotRatioX;
             HotspotRatioY = hotspotRatioY;
             AspectRatio = aspectRatio > 0.05f ? aspectRatio : 1.0f;
+            IsPixelArt = isPixelArt;
         }
 
         public void Dispose()
@@ -347,6 +349,48 @@ namespace ShakeCursor
             }
         }
 
+        public static bool IsPixelArtBitmap(Bitmap bmp)
+        {
+            if (bmp == null || bmp.Width <= 0 || bmp.Height <= 0 || bmp.Width > 48 || bmp.Height > 48)
+            {
+                return false;
+            }
+
+            System.Collections.Generic.HashSet<int> uniqueColors = new System.Collections.Generic.HashSet<int>();
+            int opaquePixels = 0;
+            int fringePixels = 0;
+
+            for (int y = 0; y < bmp.Height; y++)
+            {
+                for (int x = 0; x < bmp.Width; x++)
+                {
+                    Color c = bmp.GetPixel(x, y);
+                    if (c.A >= 250)
+                    {
+                        opaquePixels++;
+                        int rgb = (c.R << 16) | (c.G << 8) | c.B;
+                        uniqueColors.Add(rgb);
+                        if (uniqueColors.Count > 24)
+                        {
+                            return false;
+                        }
+                    }
+                    else if (c.A > 15 && c.A < 245)
+                    {
+                        fringePixels++;
+                    }
+                }
+            }
+
+            if (opaquePixels < 12 || uniqueColors.Count > 16)
+            {
+                return false;
+            }
+
+            double fringeRatio = fringePixels / (double)Math.Max(1, opaquePixels + fringePixels);
+            return fringeRatio < 0.06;
+        }
+
         private static CapturedCursor BuildCapturedCursor(IntPtr hIcon)
         {
             NativeMethods.ICONINFO iconInfo;
@@ -399,7 +443,8 @@ namespace ShakeCursor
                 float ratioX = ClampRatio(hotX / (float)argb.Width);
                 float ratioY = ClampRatio(hotY / (float)argb.Height);
                 float aspect = argb.Width / (float)argb.Height;
-                return new CapturedCursor(argb, ratioX, ratioY, aspect);
+                bool isPixelArt = IsPixelArtBitmap(argb);
+                return new CapturedCursor(argb, ratioX, ratioY, aspect, isPixelArt);
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using Microsoft.Win32;
@@ -40,6 +41,9 @@ namespace ShakeCursor
         [DataMember]
         public List<string> AutoExcludedWhitelist { get; set; }
 
+        [DataMember]
+        public List<string> AutoAddedProcesses { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -64,6 +68,7 @@ namespace ShakeCursor
             CursorStyle = "Auto";
             ExcludedProcesses = new List<string>();
             AutoExcludedWhitelist = new List<string>();
+            AutoAddedProcesses = new List<string>();
         }
 
         public void Normalize()
@@ -93,6 +98,7 @@ namespace ShakeCursor
             CursorStyle = NormalizeCursorStyle(CursorStyle);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
+            AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
         }
 
         public static string NormalizeCursorStyle(string raw)
@@ -136,6 +142,11 @@ namespace ShakeCursor
                 changed = RemoveCaseInsensitive(AutoExcludedWhitelist, normalized) || changed;
             }
 
+            if (AutoAddedProcesses != null)
+            {
+                changed = RemoveCaseInsensitive(AutoAddedProcesses, normalized) || changed;
+            }
+
             if (ExcludedProcesses == null)
             {
                 ExcludedProcesses = new List<string>();
@@ -174,7 +185,17 @@ namespace ShakeCursor
                 return false;
             }
 
+            if (AutoAddedProcesses == null)
+            {
+                AutoAddedProcesses = new List<string>();
+            }
+
             ExcludedProcesses.Add(normalized);
+            if (!ContainsCaseInsensitive(AutoAddedProcesses, normalized))
+            {
+                AutoAddedProcesses.Add(normalized);
+            }
+
             Normalize();
             return true;
         }
@@ -193,6 +214,11 @@ namespace ShakeCursor
                 removed = RemoveCaseInsensitive(ExcludedProcesses, normalized);
             }
 
+            if (AutoAddedProcesses != null)
+            {
+                RemoveCaseInsensitive(AutoAddedProcesses, normalized);
+            }
+
             if (AutoExcludedWhitelist == null)
             {
                 AutoExcludedWhitelist = new List<string>();
@@ -205,6 +231,17 @@ namespace ShakeCursor
 
             Normalize();
             return removed;
+        }
+
+        public bool IsAutoAdded(string exeName)
+        {
+            if (AutoAddedProcesses == null || AutoAddedProcesses.Count == 0)
+            {
+                return false;
+            }
+
+            string normalized = NormalizeProcessName(exeName);
+            return normalized.Length > 0 && ContainsCaseInsensitive(AutoAddedProcesses, normalized);
         }
 
         private static bool ContainsCaseInsensitive(List<string> list, string target)
@@ -278,14 +315,45 @@ namespace ShakeCursor
             copy.CursorStyle = CursorStyle;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
+            copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
             copy.Normalize();
             return copy;
         }
 
+        public static string ResolveSettingsPath(string exeDirectory, string appDataDirectory)
+        {
+            if (!string.IsNullOrEmpty(exeDirectory))
+            {
+                try
+                {
+                    if (File.Exists(Path.Combine(exeDirectory, "portable.txt")))
+                    {
+                        return Path.Combine(exeDirectory, "settings.json");
+                    }
+                }
+                catch
+                {
+                    // Fall back to AppData
+                }
+            }
+
+            return Path.Combine(appDataDirectory, "ShakeCursor", "settings.json");
+        }
+
         public static string GetDefaultSettingsPath()
         {
+            string exeDir = null;
+            try
+            {
+                exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            }
+            catch
+            {
+                exeDir = null;
+            }
+
             string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-            return Path.Combine(appData, "ShakeCursor", "settings.json");
+            return ResolveSettingsPath(exeDir, appData);
         }
 
         public static AppSettings Load(string path)

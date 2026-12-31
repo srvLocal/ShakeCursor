@@ -11,12 +11,12 @@ namespace ShakeCursor
         private static readonly PointF[] WindowsArrow = new PointF[]
         {
             new PointF(0.00f, 0.00f),
-            new PointF(0.00f, 0.80f),
-            new PointF(0.18f, 0.63f),
-            new PointF(0.32f, 0.96f),
-            new PointF(0.45f, 0.90f),
+            new PointF(0.00f, 0.79f),
+            new PointF(0.18f, 0.62f),
+            new PointF(0.31f, 0.96f),
+            new PointF(0.44f, 0.91f),
             new PointF(0.31f, 0.58f),
-            new PointF(0.57f, 0.57f)
+            new PointF(0.56f, 0.57f)
         };
 
         // Classic macOS pointer silhouette (normalized to height 1.0, hotspot at 0,0)
@@ -168,6 +168,11 @@ namespace ShakeCursor
             }
 
             RectangleF destRect = new RectangleF(destX, destY, drawW, drawH);
+            if (captured.IsPixelArt)
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+            }
             g.DrawImage(captured.Image, destRect);
         }
 

@@ -2,13 +2,14 @@ using System;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ShakeCursor
 {
     public sealed class TrayAppContext : ApplicationContext
     {
-        private const int AnimationIntervalMs = 8;
         private const long ActiveGuardCheckIntervalMs = 200;
         private const long PreviewClickGraceMs = 300;
 
@@ -16,18 +17,19 @@ namespace ShakeCursor
         private readonly string _exePath;
         private readonly uint _ownProcessId;
 
-        private readonly ThemePalette _theme;
+        private ThemePalette _theme;
         private readonly AppSettings _settings;
         private readonly ShakeDetector _detector;
         private readonly AnimationStateMachine _animation;
         private readonly SystemCursorHider _cursorHider;
         private readonly OverlayWindow _overlay;
         private readonly InputMonitorWindow _inputMonitor;
-        private readonly Timer _animTimer;
+        private readonly Control _uiInvoker;
 
         private readonly Icon _activeIcon;
         private readonly Icon _pausedIcon;
         private readonly NotifyIcon _notifyIcon;
+        private readonly ContextMenuStrip _trayMenu;
         private readonly ToolStripMenuItem _menuTogglePause;
 
         private SettingsForm _settingsForm;
@@ -36,6 +38,10 @@ namespace ShakeCursor
         private bool _timerPeriodActive;
         private long _lastGuardCheckMs;
         private long _previewGraceUntilMs;
+
+        private volatile bool _vsyncRunning;
+        private int _framePending;
+        private Thread _vsyncThread;
         private bool _disposed;
 
         public SystemCursorHider CursorHider
@@ -49,6 +55,14 @@ namespace ShakeCursor
             _exePath = Assembly.GetExecutingAssembly().Location;
             _ownProcessId = NativeMethods.GetCurrentProcessId();
             _theme = ThemePalette.CreateCurrent();
+
+            _uiInvoker = new Control();
+            // Force handle creation on the UI thread for safe BeginInvoke marshalling
+            IntPtr dummy = _uiInvoker.Handle;
+            if (dummy == IntPtr.Zero)
+            {
+                AppLogger.LogInfo("UI invoker handle could not be pre-created.");
+            }
 
             _settings = AppSettings.Load(_settingsPath);
 
@@ -67,17 +81,13 @@ namespace ShakeCursor
             _inputMonitor.ShowSettingsRequested += ShowSettingsWindow;
             _inputMonitor.SessionEnding += OnSessionEnding;
 
-            _animTimer = new Timer();
-            _animTimer.Interval = AnimationIntervalMs;
-            _animTimer.Tick += OnAnimationTick;
-
             _activeIcon = CursorRenderer.CreateTrayIcon(false);
             _pausedIcon = CursorRenderer.CreateTrayIcon(true);
 
-            ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Renderer = new ThemedMenuRenderer(_theme);
-            menu.ShowImageMargin = false;
-            menu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
+            _trayMenu = new ContextMenuStrip();
+            _trayMenu.Renderer = new ThemedMenuRenderer(_theme);
+            _trayMenu.ShowImageMargin = false;
+            _trayMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
             ToolStripMenuItem menuSettings = new ToolStripMenuItem("Настройки…");
             menuSettings.Font = new Font(menuSettings.Font, FontStyle.Bold);
@@ -92,17 +102,120 @@ namespace ShakeCursor
             menuExit.Padding = new Padding(8, 3, 14, 3);
             menuExit.Click += delegate { ExitApplication(); };
 
-            menu.Items.Add(menuSettings);
-            menu.Items.Add(_menuTogglePause);
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(menuExit);
+            _trayMenu.Items.Add(menuSettings);
+            _trayMenu.Items.Add(_menuTogglePause);
+            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(menuExit);
 
             _notifyIcon = new NotifyIcon();
-            _notifyIcon.ContextMenuStrip = menu;
+            _notifyIcon.ContextMenuStrip = _trayMenu;
             _notifyIcon.DoubleClick += delegate { ShowSettingsWindow(); };
+            _notifyIcon.MouseClick += OnTrayMouseClick;
             _notifyIcon.Visible = true;
 
+            SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.SessionSwitch += OnSessionSwitch;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+            SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+
             UpdateTrayStatus();
+        }
+
+        private void OnTrayMouseClick(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Middle)
+            {
+                TogglePaused();
+            }
+        }
+
+        private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+        {
+            MarshalToUi(delegate
+            {
+                StopAnimationImmediately();
+                _cursorHider.ForceRestore();
+            });
+        }
+
+        private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+        {
+            MarshalToUi(delegate
+            {
+                StopAnimationImmediately();
+                _cursorHider.ForceRestore();
+            });
+        }
+
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            MarshalToUi(delegate
+            {
+                StopAnimationImmediately();
+                _overlay.ResetCache();
+                _cursorHider.ForceRestore();
+            });
+        }
+
+        private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            MarshalToUi(delegate
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                bool systemIsDark = ThemePalette.IsSystemDarkTheme();
+                if (systemIsDark != _theme.IsDark)
+                {
+                    _theme = ThemePalette.CreateCurrent();
+                    _trayMenu.Renderer = new ThemedMenuRenderer(_theme);
+
+                    if (_settingsForm != null && !_settingsForm.IsDisposed)
+                    {
+                        bool wasVisible = _settingsForm.Visible;
+                        Point oldLocation = _settingsForm.Location;
+                        _settingsForm.SettingsChanged -= OnSettingsChanged;
+                        _settingsForm.PreviewRequested -= OnPreviewRequested;
+                        _settingsForm.TogglePauseRequested -= TogglePaused;
+                        _settingsForm.Dispose();
+                        _settingsForm = null;
+
+                        if (wasVisible)
+                        {
+                            CreateSettingsForm();
+                            _settingsForm.StartPosition = FormStartPosition.Manual;
+                            _settingsForm.Location = oldLocation;
+                            _settingsForm.Show();
+                        }
+                    }
+                }
+            });
+        }
+
+        private void MarshalToUi(Action action)
+        {
+            if (_disposed || action == null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (_uiInvoker.IsHandleCreated && _uiInvoker.InvokeRequired)
+                {
+                    _uiInvoker.BeginInvoke(action);
+                }
+                else
+                {
+                    action();
+                }
+            }
+            catch
+            {
+                // Ignore dispatch errors during shutdown
+            }
         }
 
         private void OnMouseSampled(int cursorX, int cursorY, long nowMs)
@@ -110,6 +223,13 @@ namespace ShakeCursor
             if (_disposed)
             {
                 return;
+            }
+
+            // Self-healing safety net: never allow the system cursor to remain hidden when idle.
+            if (!_animation.IsActive && _cursorHider.IsHidden)
+            {
+                _cursorHider.ForceRestore();
+                AppLogger.LogInfo("Self-healed unexpectedly hidden cursor while idle.");
             }
 
             if (!_settings.Enabled)
@@ -214,11 +334,94 @@ namespace ShakeCursor
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
-            StartTimer();
+            StartAnimationLoop();
         }
 
-        private void OnAnimationTick(object sender, EventArgs e)
+        private void StartAnimationLoop()
         {
+            if (!_timerPeriodActive)
+            {
+                NativeMethods.timeBeginPeriod(1);
+                _timerPeriodActive = true;
+            }
+
+            if (_vsyncRunning)
+            {
+                return;
+            }
+
+            _vsyncRunning = true;
+            Interlocked.Exchange(ref _framePending, 0);
+
+            _vsyncThread = new Thread(VSyncLoop);
+            _vsyncThread.IsBackground = true;
+            _vsyncThread.Priority = ThreadPriority.AboveNormal;
+            _vsyncThread.Name = "ShakeCursor_VSync";
+            _vsyncThread.Start();
+        }
+
+        private void StopAnimationLoop()
+        {
+            _vsyncRunning = false;
+            Interlocked.Exchange(ref _framePending, 0);
+
+            if (_timerPeriodActive)
+            {
+                NativeMethods.timeEndPeriod(1);
+                _timerPeriodActive = false;
+            }
+        }
+
+        private void VSyncLoop()
+        {
+            while (_vsyncRunning && !_disposed)
+            {
+                int hr;
+                try
+                {
+                    hr = NativeMethods.DwmFlush();
+                }
+                catch
+                {
+                    hr = -1;
+                }
+
+                if (hr != 0)
+                {
+                    Thread.Sleep(7);
+                }
+
+                if (!_vsyncRunning || _disposed)
+                {
+                    break;
+                }
+
+                if (Interlocked.CompareExchange(ref _framePending, 1, 0) == 0)
+                {
+                    try
+                    {
+                        if (_uiInvoker.IsHandleCreated)
+                        {
+                            _uiInvoker.BeginInvoke(new Action(OnVSyncFrame));
+                        }
+                        else
+                        {
+                            Interlocked.Exchange(ref _framePending, 0);
+                        }
+                    }
+                    catch
+                    {
+                        Interlocked.Exchange(ref _framePending, 0);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void OnVSyncFrame()
+        {
+            Interlocked.Exchange(ref _framePending, 0);
+
             if (_disposed || !_animation.IsActive)
             {
                 StopAnimationImmediately();
@@ -266,7 +469,7 @@ namespace ShakeCursor
 
         private void StopAnimationImmediately()
         {
-            StopTimer();
+            StopAnimationLoop();
             _animation.CancelImmediately();
 
             // Flicker-free ordering: restore real system cursor BEFORE hiding overlay.
@@ -282,34 +485,6 @@ namespace ShakeCursor
             {
                 _activeCapturedCursor.Dispose();
                 _activeCapturedCursor = null;
-            }
-        }
-
-        private void StartTimer()
-        {
-            if (!_timerPeriodActive)
-            {
-                NativeMethods.timeBeginPeriod(1);
-                _timerPeriodActive = true;
-            }
-
-            if (!_animTimer.Enabled)
-            {
-                _animTimer.Start();
-            }
-        }
-
-        private void StopTimer()
-        {
-            if (_animTimer.Enabled)
-            {
-                _animTimer.Stop();
-            }
-
-            if (_timerPeriodActive)
-            {
-                NativeMethods.timeEndPeriod(1);
-                _timerPeriodActive = false;
             }
         }
 
@@ -346,6 +521,14 @@ namespace ShakeCursor
             }
         }
 
+        private void CreateSettingsForm()
+        {
+            _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId, _theme);
+            _settingsForm.SettingsChanged += OnSettingsChanged;
+            _settingsForm.PreviewRequested += OnPreviewRequested;
+            _settingsForm.TogglePauseRequested += TogglePaused;
+        }
+
         private void ShowSettingsWindow()
         {
             if (_disposed)
@@ -355,10 +538,7 @@ namespace ShakeCursor
 
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId, _theme);
-                _settingsForm.SettingsChanged += OnSettingsChanged;
-                _settingsForm.PreviewRequested += OnPreviewRequested;
-                _settingsForm.TogglePauseRequested += TogglePaused;
+                CreateSettingsForm();
             }
             else
             {
@@ -434,7 +614,12 @@ namespace ShakeCursor
             }
 
             _disposed = true;
-            StopTimer();
+            StopAnimationLoop();
+
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
 
             try
             {
@@ -458,13 +643,14 @@ namespace ShakeCursor
 
             _notifyIcon.Visible = false;
             _notifyIcon.Dispose();
+            _trayMenu.Dispose();
             _activeIcon.Dispose();
             _pausedIcon.Dispose();
 
-            _animTimer.Dispose();
             _inputMonitor.Dispose();
             _overlay.Dispose();
             _cursorHider.Dispose();
+            _uiInvoker.Dispose();
         }
     }
 }

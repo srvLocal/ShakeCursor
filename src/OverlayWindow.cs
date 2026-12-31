@@ -201,6 +201,11 @@ namespace ShakeCursor
             _isVisible = false;
         }
 
+        public void ResetCache()
+        {
+            DisposeCachedBitmap();
+        }
+
         private void DisposeCachedBitmap()
         {
             if (_cachedBitmap != null)

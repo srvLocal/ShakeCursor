@@ -113,27 +113,43 @@ namespace ShakeCursor
             }
 
             string exePath = null;
+            string wtsName = null;
             if (pid != 0 && ((settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0) || settings.AutoDetectGames))
             {
                 exePath = TryGetProcessExecutableName(pid);
+                if (exePath == null)
+                {
+                    // Fallback for kernel anti-cheat protected processes where OpenProcess returns ERROR_ACCESS_DENIED.
+                    wtsName = NativeMethods.TryGetProcessNameViaWts(pid);
+                }
             }
 
-            if (exePath != null && settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0)
+            string candidateName = exePath ?? wtsName;
+
+            if (candidateName != null && settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0)
             {
-                if (IsProcessExcluded(exePath, settings.ExcludedProcesses))
+                if (IsProcessExcluded(candidateName, settings.ExcludedProcesses))
                 {
                     return true;
                 }
             }
 
-            if (settings.AutoDetectGames && exePath != null)
+            if (settings.AutoDetectGames && candidateName != null)
             {
-                if (!IsProcessExcluded(exePath, settings.AutoExcludedWhitelist))
+                if (!IsProcessExcluded(candidateName, settings.AutoExcludedWhitelist))
                 {
-                    List<string> steamRoots = GameDetector.GetSteamLibraryRootsCached();
-                    if (GameDetector.IsGameExecutablePath(exePath, steamRoots))
+                    if (exePath != null)
                     {
-                        autoDetectedGameExe = AppSettings.NormalizeProcessName(exePath);
+                        List<string> steamRoots = GameDetector.GetSteamLibraryRootsCached();
+                        if (GameDetector.IsGameExecutablePath(exePath, steamRoots))
+                        {
+                            autoDetectedGameExe = AppSettings.NormalizeProcessName(exePath);
+                            return true;
+                        }
+                    }
+                    else if (GameDetector.IsKnownProtectedGameExecutable(wtsName))
+                    {
+                        autoDetectedGameExe = AppSettings.NormalizeProcessName(wtsName);
                         return true;
                     }
                 }

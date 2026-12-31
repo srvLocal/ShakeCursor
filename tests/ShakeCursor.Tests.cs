@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Text;
 using ShakeCursor;
@@ -37,6 +39,11 @@ namespace ShakeCursor.Tests
             Run("Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue", Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue);
             Run("Test_Settings_CursorStyle_AutoDefaultAndMigration", Test_Settings_CursorStyle_AutoDefaultAndMigration);
             Run("Test_CustomCursorCapture_ClassifyCursorMode_AllCases", Test_CustomCursorCapture_ClassifyCursorMode_AllCases);
+            Run("Test_Settings_PortableModeResolution", Test_Settings_PortableModeResolution);
+            Run("Test_Settings_AutoAddedProcessesTracking", Test_Settings_AutoAddedProcessesTracking);
+            Run("Test_GameDetector_KnownProtectedGames", Test_GameDetector_KnownProtectedGames);
+            Run("Test_CustomCursorCapture_IsPixelArtBitmap", Test_CustomCursorCapture_IsPixelArtBitmap);
+            Run("Test_AppLogger_WritesAndRotates", Test_AppLogger_WritesAndRotates);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -468,6 +475,110 @@ namespace ShakeCursor.Tests
             AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 2), "Windows 11 Black cursor");
             AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 3), "Windows 11 Inverted cursor");
             AssertEqual(UserCursorMode.AccessibilityStyled, CustomCursorCapture.ClassifyCursorMode(@"C:\Windows\cursors\aero_arrow.cur", 4), "Windows 11 Custom Color cursor");
+        }
+
+        private static void Test_Settings_PortableModeResolution()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "shakecursor_portable_" + Guid.NewGuid().ToString("N"));
+            string fakeAppData = Path.Combine(tempDir, "AppData");
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                string normalPath = AppSettings.ResolveSettingsPath(tempDir, fakeAppData);
+                AssertEqual(Path.Combine(fakeAppData, "ShakeCursor", "settings.json"), normalPath, "Without portable.txt uses AppData");
+
+                File.WriteAllText(Path.Combine(tempDir, "portable.txt"), "");
+                string portablePath = AppSettings.ResolveSettingsPath(tempDir, fakeAppData);
+                AssertEqual(Path.Combine(tempDir, "settings.json"), portablePath, "With portable.txt uses exe directory");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, true);
+                }
+            }
+        }
+
+        private static void Test_Settings_AutoAddedProcessesTracking()
+        {
+            AppSettings s = new AppSettings();
+            AssertTrue(s.AddAutoExclusion("dota2.exe"), "Auto-add dota2");
+            AssertTrue(s.IsAutoAdded("dota2.exe"), "dota2 tagged as auto-added");
+
+            AssertTrue(s.AddManualExclusion("obs64.exe"), "Manual add obs64");
+            AssertFalse(s.IsAutoAdded("obs64.exe"), "Manual item not tagged as auto-added");
+
+            // Manual re-add of auto item clears auto tag
+            s.AddManualExclusion("dota2.exe");
+            AssertFalse(s.IsAutoAdded("dota2.exe"), "Manually promoted item loses auto tag");
+
+            AssertTrue(s.AddAutoExclusion("cs2.exe"), "Auto-add cs2");
+            AssertTrue(s.RemoveExclusion("cs2.exe"), "Remove cs2");
+            AssertFalse(s.IsAutoAdded("cs2.exe"), "Removed item cleared from auto tags");
+        }
+
+        private static void Test_GameDetector_KnownProtectedGames()
+        {
+            AssertTrue(GameDetector.IsKnownProtectedGameExecutable("VALORANT-Win64-Shipping.exe"), "Valorant recognized");
+            AssertTrue(GameDetector.IsKnownProtectedGameExecutable("cs2.exe"), "CS2 recognized");
+            AssertTrue(GameDetector.IsKnownProtectedGameExecutable("FortniteClient-Win64-Shipping.exe"), "Fortnite recognized");
+            AssertFalse(GameDetector.IsKnownProtectedGameExecutable("chrome.exe"), "Chrome rejected");
+            AssertFalse(GameDetector.IsKnownProtectedGameExecutable("explorer.exe"), "Explorer rejected");
+            AssertFalse(GameDetector.IsKnownProtectedGameExecutable("vgc.exe"), "Anti-cheat service rejected");
+        }
+
+        private static void Test_CustomCursorCapture_IsPixelArtBitmap()
+        {
+            using (Bitmap pixel = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
+            {
+                for (int y = 2; y < 18; y++)
+                {
+                    for (int x = 2; x < 10; x++)
+                    {
+                        pixel.SetPixel(x, y, x == 2 ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255));
+                    }
+                }
+                AssertTrue(CustomCursorCapture.IsPixelArtBitmap(pixel), "Hard-edged low-color bitmap should be detected as pixel-art");
+            }
+
+            using (Bitmap smooth = new Bitmap(32, 32, PixelFormat.Format32bppArgb))
+            {
+                for (int y = 0; y < 20; y++)
+                {
+                    for (int x = 0; x < 20; x++)
+                    {
+                        smooth.SetPixel(x, y, Color.FromArgb(120, x * 10, y * 10, 200));
+                    }
+                }
+                AssertFalse(CustomCursorCapture.IsPixelArtBitmap(smooth), "Anti-aliased multi-color bitmap must NOT be pixel-art");
+            }
+        }
+
+        private static void Test_AppLogger_WritesAndRotates()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "shakecursor_log_" + Guid.NewGuid().ToString("N"));
+            string logPath = Path.Combine(tempDir, "shake.log");
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                // Seed log > 50 KB to force rotation
+                File.WriteAllText(logPath, new string('A', 52 * 1024));
+                AppLogger.Initialize(logPath);
+                AppLogger.LogInfo("Rotation check");
+
+                AssertTrue(File.Exists(logPath + ".old"), "Oversized log rotated to .old");
+                string newContent = File.ReadAllText(logPath);
+                AssertTrue(newContent.Contains("Rotation check"), "New log entry written cleanly");
+            }
+            finally
+            {
+                AppLogger.Initialize(null);
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, true);
+                }
+            }
         }
     }
 }

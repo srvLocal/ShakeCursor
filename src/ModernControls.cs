@@ -57,10 +57,17 @@ namespace ShakeCursor
 
     public sealed class ToggleSwitch : Control
     {
+        private const int AnimDurationMs = 115;
+
         private readonly ThemePalette _theme;
+        private readonly Timer _animTimer;
         private bool _checked;
         private bool _hovered;
         private bool _pressed;
+        private float _progress;
+        private float _animStart;
+        private float _animTarget;
+        private long _animStartMs;
 
         public event EventHandler CheckedChanged;
 
@@ -72,7 +79,7 @@ namespace ShakeCursor
                 if (_checked != value)
                 {
                     _checked = value;
-                    Invalidate();
+                    StartAnimation(_checked ? 1.0f : 0.0f);
                     EventHandler handler = CheckedChanged;
                     if (handler != null)
                     {
@@ -82,15 +89,67 @@ namespace ShakeCursor
             }
         }
 
+        public void SetCheckedSilently(bool value)
+        {
+            _checked = value;
+            _progress = value ? 1.0f : 0.0f;
+            _animTarget = _progress;
+            _animTimer.Stop();
+            Invalidate();
+        }
+
         public ToggleSwitch(ThemePalette theme)
         {
             _theme = theme;
+            _animTimer = new Timer();
+            _animTimer.Interval = 15;
+            _animTimer.Tick += OnAnimTick;
+
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor |
                      ControlStyles.Selectable, true);
             Size = new Size(44, 24);
             Cursor = Cursors.Hand;
             BackColor = theme.CardBg;
+        }
+
+        private void StartAnimation(float target)
+        {
+            _animStart = _progress;
+            _animTarget = target;
+            _animStartMs = Environment.TickCount;
+            if (!_animTimer.Enabled)
+            {
+                _animTimer.Start();
+            }
+        }
+
+        private void OnAnimTick(object sender, EventArgs e)
+        {
+            int elapsed = unchecked(Environment.TickCount - (int)_animStartMs);
+            if (elapsed < 0) elapsed = 0;
+
+            float t = Math.Min(1.0f, elapsed / (float)AnimDurationMs);
+            float eased = 1.0f - (1.0f - t) * (1.0f - t) * (1.0f - t);
+            _progress = _animStart + (_animTarget - _animStart) * eased;
+
+            if (t >= 1.0f)
+            {
+                _progress = _animTarget;
+                _animTimer.Stop();
+            }
+
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _animTimer.Stop();
+                _animTimer.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -164,22 +223,18 @@ namespace ShakeCursor
 
             using (GraphicsPath track = ThemePalette.CreateRoundedRectPath(pad, pad, w, h, r))
             {
-                if (_checked)
+                Color offColor = _hovered ? _theme.SurfaceHover : _theme.ToggleOffBg;
+                Color onColor = _pressed ? _theme.AccentPressed : (_hovered ? _theme.AccentHover : _theme.Accent);
+                Color trackFillColor = LerpColor(offColor, onColor, _progress);
+                using (SolidBrush fill = new SolidBrush(trackFillColor))
                 {
-                    Color fillColor = _pressed ? _theme.AccentPressed : (_hovered ? _theme.AccentHover : _theme.Accent);
-                    using (SolidBrush fill = new SolidBrush(fillColor))
-                    {
-                        g.FillPath(fill, track);
-                    }
+                    g.FillPath(fill, track);
                 }
-                else
+
+                if (_progress < 0.99f)
                 {
-                    Color offFill = _hovered ? _theme.SurfaceHover : _theme.ToggleOffBg;
-                    using (SolidBrush fill = new SolidBrush(offFill))
-                    {
-                        g.FillPath(fill, track);
-                    }
-                    using (Pen border = new Pen(_theme.ToggleOffBorder, 1.2f))
+                    int borderAlpha = (int)Math.Round((1.0f - _progress) * 255.0f);
+                    using (Pen border = new Pen(Color.FromArgb(borderAlpha, _theme.ToggleOffBorder), 1.2f))
                     {
                         g.DrawPath(border, track);
                     }
@@ -188,13 +243,26 @@ namespace ShakeCursor
 
             float knobSize = _pressed ? h - 6.0f : h - 8.0f;
             float knobY = pad + (h - knobSize) / 2.0f;
-            float knobX = _checked ? (pad + w - knobSize - 4.0f) : (pad + 4.0f);
+            float minX = pad + 4.0f;
+            float maxX = pad + w - knobSize - 4.0f;
+            float knobX = minX + (maxX - minX) * _progress;
 
-            Color knobColor = _checked ? Color.White : (_theme.IsDark ? _theme.TextSecondary : Color.FromArgb(90, 94, 108));
+            Color offKnob = _theme.IsDark ? _theme.TextSecondary : Color.FromArgb(90, 94, 108);
+            Color knobColor = LerpColor(offKnob, Color.White, _progress);
             using (SolidBrush knobBrush = new SolidBrush(knobColor))
             {
                 g.FillEllipse(knobBrush, knobX, knobY, knobSize, knobSize);
             }
+        }
+
+        private static Color LerpColor(Color a, Color b, float t)
+        {
+            if (t <= 0.0f) return a;
+            if (t >= 1.0f) return b;
+            int r = (int)Math.Round(a.R + (b.R - a.R) * t);
+            int g = (int)Math.Round(a.G + (b.G - a.G) * t);
+            int bl = (int)Math.Round(a.B + (b.B - a.B) * t);
+            return Color.FromArgb(255, r, g, bl);
         }
     }
 
@@ -682,6 +750,310 @@ namespace ShakeCursor
                     subRect,
                     _theme.TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+        }
+    }
+
+    public sealed class ExclusionsListControl : Control
+    {
+        private const int RowHeight = 28;
+        private const int PadX = 6;
+        private const int PadY = 4;
+
+        private sealed class RowEntry
+        {
+            public string Name;
+            public bool IsAuto;
+        }
+
+        private readonly ThemePalette _theme;
+        private readonly System.Collections.Generic.List<RowEntry> _items = new System.Collections.Generic.List<RowEntry>();
+        private int _scrollOffset;
+        private int _hoverIndex = -1;
+        private bool _hoverRemove;
+        private string _emptyText = "Пока пусто — игры добавятся сами или нажми «Найти игры»";
+
+        public event Action<string> RemoveRequested;
+
+        public string EmptyText
+        {
+            get { return _emptyText; }
+            set { _emptyText = value ?? string.Empty; Invalidate(); }
+        }
+
+        public ExclusionsListControl(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = theme.CardBg;
+            Font = new Font("Segoe UI", 8.8F, FontStyle.Regular);
+        }
+
+        public void SetItems(System.Collections.Generic.IList<string> items, Func<string, bool> isAutoPredicate)
+        {
+            _items.Clear();
+            if (items != null)
+            {
+                for (int i = 0; i < items.Count; i++)
+                {
+                    RowEntry entry = new RowEntry();
+                    entry.Name = items[i];
+                    entry.IsAuto = isAutoPredicate != null && isAutoPredicate(items[i]);
+                    _items.Add(entry);
+                }
+            }
+
+            ClampScroll();
+            _hoverIndex = -1;
+            _hoverRemove = false;
+            Invalidate();
+        }
+
+        private int ContentHeight
+        {
+            get { return _items.Count * RowHeight; }
+        }
+
+        private int ViewportHeight
+        {
+            get { return Math.Max(1, Height - PadY * 2); }
+        }
+
+        private int MaxScroll
+        {
+            get { return Math.Max(0, ContentHeight - ViewportHeight); }
+        }
+
+        private void ClampScroll()
+        {
+            if (_scrollOffset < 0) _scrollOffset = 0;
+            int max = MaxScroll;
+            if (_scrollOffset > max) _scrollOffset = max;
+        }
+
+        private RectangleF GetRemoveButtonRect(int visibleRowY, int rowRight)
+        {
+            float size = 20.0f;
+            float x = rowRight - size - 4.0f;
+            float y = visibleRowY + (RowHeight - size) / 2.0f;
+            return new RectangleF(x, y, size, size);
+        }
+
+        private int GetRowRight()
+        {
+            bool hasScroll = MaxScroll > 0;
+            return Width - PadX - (hasScroll ? 9 : 0);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int newHover = -1;
+            bool newHoverRemove = false;
+
+            if (e.X >= PadX && e.X <= GetRowRight() && e.Y >= PadY && e.Y <= Height - PadY)
+            {
+                int idx = (e.Y - PadY + _scrollOffset) / RowHeight;
+                if (idx >= 0 && idx < _items.Count)
+                {
+                    newHover = idx;
+                    int rowY = PadY + idx * RowHeight - _scrollOffset;
+                    RectangleF removeRect = GetRemoveButtonRect(rowY, GetRowRight());
+                    newHoverRemove = removeRect.Contains(e.Location);
+                }
+            }
+
+            if (newHover != _hoverIndex || newHoverRemove != _hoverRemove)
+            {
+                _hoverIndex = newHover;
+                _hoverRemove = newHoverRemove;
+                Cursor = _hoverRemove ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_hoverIndex != -1 || _hoverRemove)
+            {
+                _hoverIndex = -1;
+                _hoverRemove = false;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && _hoverIndex >= 0 && _hoverIndex < _items.Count && _hoverRemove)
+            {
+                string target = _items[_hoverIndex].Name;
+                Action<string> handler = RemoveRequested;
+                if (handler != null)
+                {
+                    handler(target);
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if (MaxScroll > 0)
+            {
+                int delta = e.Delta > 0 ? -RowHeight : RowHeight;
+                _scrollOffset += delta;
+                ClampScroll();
+                Invalidate();
+            }
+            base.OnMouseWheel(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.CardBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            using (GraphicsPath boxPath = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 7.0f))
+            {
+                using (SolidBrush bg = new SolidBrush(_theme.PreviewBg))
+                {
+                    g.FillPath(bg, boxPath);
+                }
+
+                if (_items.Count == 0)
+                {
+                    using (Font hintFont = new Font("Segoe UI", 8.2F, FontStyle.Regular))
+                    {
+                        TextRenderer.DrawText(
+                            g,
+                            _emptyText,
+                            hintFont,
+                            ClientRectangle,
+                            _theme.TextMuted,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+                    }
+                }
+                else
+                {
+                    Rectangle clipRect = new Rectangle(PadX, PadY, Width - PadX * 2, Height - PadY * 2);
+                    GraphicsState clipState = g.Save();
+                    g.SetClip(clipRect);
+
+                    int rowRight = GetRowRight();
+                    using (Font badgeFont = new Font("Segoe UI", 7.2F, FontStyle.Regular))
+                    {
+                        for (int i = 0; i < _items.Count; i++)
+                        {
+                            int rowY = PadY + i * RowHeight - _scrollOffset;
+                            if (rowY + RowHeight < PadY || rowY > Height - PadY)
+                            {
+                                continue;
+                            }
+
+                            RowEntry entry = _items[i];
+                            bool isHovered = (i == _hoverIndex);
+
+                            if (isHovered)
+                            {
+                                RectangleF rowRect = new RectangleF(PadX, rowY + 1, rowRight - PadX, RowHeight - 2);
+                                using (GraphicsPath rowPath = ThemePalette.CreateRoundedRectPath(rowRect.X, rowRect.Y, rowRect.Width, rowRect.Height, 5.0f))
+                                using (SolidBrush hoverBrush = new SolidBrush(_theme.SurfaceHover))
+                                {
+                                    g.FillPath(hoverBrush, rowPath);
+                                }
+                            }
+
+                            int textRight = rowRight - 28;
+                            if (entry.IsAuto)
+                            {
+                                int badgeW = 36;
+                                int badgeH = 16;
+                                int badgeX = (isHovered ? rowRight - 28 : rowRight - 6) - badgeW;
+                                int badgeY = rowY + (RowHeight - badgeH) / 2;
+                                textRight = badgeX - 6;
+
+                                using (GraphicsPath bp = ThemePalette.CreateRoundedRectPath(badgeX, badgeY, badgeW, badgeH, 8.0f))
+                                using (SolidBrush bb = new SolidBrush(_theme.AccentSoft))
+                                {
+                                    g.FillPath(bb, bp);
+                                }
+
+                                TextRenderer.DrawText(
+                                    g,
+                                    "авто",
+                                    badgeFont,
+                                    new Rectangle(badgeX, badgeY, badgeW, badgeH),
+                                    _theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.AccentPressed,
+                                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                            }
+
+                            Rectangle textRect = new Rectangle(PadX + 8, rowY, Math.Max(20, textRight - (PadX + 8)), RowHeight);
+                            TextRenderer.DrawText(
+                                g,
+                                entry.Name,
+                                Font,
+                                textRect,
+                                _theme.TextPrimary,
+                                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+                            if (isHovered)
+                            {
+                                RectangleF xRect = GetRemoveButtonRect(rowY, rowRight);
+                                if (_hoverRemove)
+                                {
+                                    using (GraphicsPath xp = ThemePalette.CreateRoundedRectPath(xRect.X, xRect.Y, xRect.Width, xRect.Height, 5.0f))
+                                    using (SolidBrush xb = new SolidBrush(_theme.DangerSoft))
+                                    {
+                                        g.FillPath(xb, xp);
+                                    }
+                                }
+
+                                Color xColor = _hoverRemove ? _theme.DangerText : _theme.TextSecondary;
+                                using (Pen xPen = new Pen(xColor, 1.5f))
+                                {
+                                    xPen.StartCap = LineCap.Round;
+                                    xPen.EndCap = LineCap.Round;
+                                    float cx = xRect.Left + xRect.Width / 2.0f;
+                                    float cy = xRect.Top + xRect.Height / 2.0f;
+                                    float d = 3.5f;
+                                    g.DrawLine(xPen, cx - d, cy - d, cx + d, cy + d);
+                                    g.DrawLine(xPen, cx + d, cy - d, cx - d, cy + d);
+                                }
+                            }
+                        }
+                    }
+
+                    g.Restore(clipState);
+
+                    // Minimal themed scrollbar thumb when content overflows
+                    if (MaxScroll > 0)
+                    {
+                        float trackH = ViewportHeight - 4.0f;
+                        float thumbH = Math.Max(18.0f, trackH * (ViewportHeight / (float)ContentHeight));
+                        float thumbY = PadY + 2.0f + (trackH - thumbH) * (_scrollOffset / (float)MaxScroll);
+                        float thumbX = Width - 6.0f;
+                        using (GraphicsPath sp = ThemePalette.CreateRoundedRectPath(thumbX, thumbY, 3.5f, thumbH, 1.75f))
+                        using (SolidBrush sb = new SolidBrush(_theme.ToggleOffBorder))
+                        {
+                            g.FillPath(sb, sp);
+                        }
+                    }
+                }
+
+                using (Pen borderPen = new Pen(_theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(borderPen, boxPath);
+                }
             }
         }
     }

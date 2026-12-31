@@ -51,6 +51,7 @@ namespace ShakeCursor
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
         public const int DWMWA_USE_IMMUTABLE_DARK_MODE = 20;
         public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        public const int DWMWA_BORDER_COLOR = 34;
         public const int DWMWCP_ROUND = 2;
 
         public const uint MONITOR_DEFAULTTONEAREST = 2;
@@ -145,6 +146,15 @@ namespace ShakeCursor
             public int yHotspot;
             public IntPtr hbmMask;
             public IntPtr hbmColor;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WTS_PROCESS_INFO
+        {
+            public uint SessionId;
+            public uint ProcessId;
+            public IntPtr pProcessName;
+            public IntPtr pUserSid;
         }
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -265,6 +275,20 @@ namespace ShakeCursor
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmFlush();
+
+        [DllImport("wtsapi32.dll", SetLastError = true)]
+        public static extern bool WTSEnumerateProcessesW(
+            IntPtr hServer,
+            int reserved,
+            int version,
+            out IntPtr ppProcessInfo,
+            out int pCount);
+
+        [DllImport("wtsapi32.dll")]
+        public static extern void WTSFreeMemory(IntPtr pMemory);
+
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
 
@@ -336,6 +360,53 @@ namespace ShakeCursor
                    (GetAsyncKeyState(VK_MBUTTON) & 0x8000) != 0 ||
                    (GetAsyncKeyState(VK_XBUTTON1) & 0x8000) != 0 ||
                    (GetAsyncKeyState(VK_XBUTTON2) & 0x8000) != 0;
+        }
+
+        public static string TryGetProcessNameViaWts(uint targetPid)
+        {
+            if (targetPid == 0)
+            {
+                return null;
+            }
+
+            IntPtr buffer = IntPtr.Zero;
+            int count = 0;
+            try
+            {
+                if (!WTSEnumerateProcessesW(IntPtr.Zero, 0, 1, out buffer, out count) || buffer == IntPtr.Zero || count <= 0)
+                {
+                    return null;
+                }
+
+                int structSize = Marshal.SizeOf(typeof(WTS_PROCESS_INFO));
+                IntPtr current = buffer;
+                for (int i = 0; i < count; i++)
+                {
+                    WTS_PROCESS_INFO info = (WTS_PROCESS_INFO)Marshal.PtrToStructure(current, typeof(WTS_PROCESS_INFO));
+                    if (info.ProcessId == targetPid)
+                    {
+                        if (info.pProcessName != IntPtr.Zero)
+                        {
+                            return Marshal.PtrToStringUni(info.pProcessName);
+                        }
+                        return null;
+                    }
+                    current = new IntPtr(current.ToInt64() + structSize);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero)
+                {
+                    WTSFreeMemory(buffer);
+                }
+            }
+
+            return null;
         }
     }
 }

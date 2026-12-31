@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -23,6 +24,12 @@ namespace ShakeCursor
                         NativeMethods.PostMessage(NativeMethods.HWND_BROADCAST, showMsg, IntPtr.Zero, IntPtr.Zero);
                     }
                     return 0;
+                }
+
+                string settingsDir = Path.GetDirectoryName(AppSettings.GetDefaultSettingsPath());
+                if (!string.IsNullOrEmpty(settingsDir))
+                {
+                    AppLogger.Initialize(Path.Combine(settingsDir, "shake.log"));
                 }
 
                 Application.EnableVisualStyles();
@@ -54,6 +61,7 @@ namespace ShakeCursor
 
         private static void OnThreadException(object sender, ThreadExceptionEventArgs e)
         {
+            AppLogger.LogError("UI ThreadException", e.Exception);
             RestoreCursorSafely();
             MessageBox.Show(
                 "Произошла непредвиденная ошибка ShakeCursor:\n" + e.Exception.Message,
@@ -64,6 +72,7 @@ namespace ShakeCursor
 
         private static void OnUnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
+            AppLogger.LogError("UnhandledException", e.ExceptionObject as Exception);
             RestoreCursorSafely();
         }
 

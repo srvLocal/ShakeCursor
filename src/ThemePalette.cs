@@ -140,6 +140,12 @@ namespace ShakeCursor
 
         public static void ApplyWindowChrome(IntPtr hwnd, bool isDark)
         {
+            Color border = isDark ? Color.FromArgb(58, 58, 68) : Color.FromArgb(210, 214, 224);
+            ApplyWindowChrome(hwnd, isDark, border);
+        }
+
+        public static void ApplyWindowChrome(IntPtr hwnd, bool isDark, Color borderColor)
+        {
             if (hwnd == IntPtr.Zero)
             {
                 return;
@@ -159,6 +165,17 @@ namespace ShakeCursor
             {
                 int roundValue = NativeMethods.DWMWCP_ROUND;
                 NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref roundValue, sizeof(int));
+            }
+            catch
+            {
+                // Older Windows builds ignore this attribute
+            }
+
+            try
+            {
+                // Win32 COLORREF is 0x00BBGGRR
+                int colorRef = borderColor.R | (borderColor.G << 8) | (borderColor.B << 16);
+                NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref colorRef, sizeof(int));
             }
             catch
             {

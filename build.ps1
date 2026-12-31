@@ -174,6 +174,7 @@ Write-Host "Built $ExePath ($sizeKb KB)" -ForegroundColor Green
 if ($Test) {
     Write-Host 'Compiling unit tests...' -ForegroundColor Cyan
     $testSources = @(
+        (Join-Path $SrcDir 'AppLogger.cs'),
         (Join-Path $SrcDir 'AppSettings.cs'),
         (Join-Path $SrcDir 'ShakeDetector.cs'),
         (Join-Path $SrcDir 'AnimationStateMachine.cs'),
