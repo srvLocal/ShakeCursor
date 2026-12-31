@@ -2195,7 +2195,7 @@ namespace ShakeCursor
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
             BackColor = theme.MenuBg;
-            Size = new Size(216, 44);
+            Size = new Size(232, 46);
         }
 
         public void UpdateTheme(ThemePalette theme)
@@ -2222,7 +2222,7 @@ namespace ShakeCursor
                 g.FillRectangle(bg, ClientRectangle);
             }
 
-            PremiumBadgeRenderer.DrawAppBadge(g, new Rectangle(8, 10, 24, 24), _theme);
+            PremiumBadgeRenderer.DrawAppBadge(g, new Rectangle(9, 11, 24, 24), _theme);
 
             using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
             using (Font verFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
@@ -2238,7 +2238,7 @@ namespace ShakeCursor
             Color dotColor = _isActive ? _theme.Success : _theme.Warning;
             using (SolidBrush dotBrush = new SolidBrush(dotColor))
             {
-                g.FillEllipse(dotBrush, 41.0f, 29.5f, 6.5f, 6.5f);
+                g.FillEllipse(dotBrush, 40.5f, 30.0f, 6.5f, 6.5f);
             }
 
             using (Font statusFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
@@ -2247,7 +2247,7 @@ namespace ShakeCursor
                     g,
                     _statusText,
                     statusFont,
-                    new Rectangle(52, 24, Math.Max(10, Width - 60), 17),
+                    new Rectangle(51, 25, Math.Max(10, Width - 59), 17),
                     _theme.TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
             }
@@ -2303,9 +2303,8 @@ namespace ShakeCursor
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle r = e.ArrowRectangle;
-            float cx = r.Left + r.Width / 2.0f;
-            float cy = r.Top + r.Height / 2.0f;
+            float cx = e.Item != null ? (e.Item.Width - 18.0f) : (e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2.0f);
+            float cy = e.Item != null ? (e.Item.Height / 2.0f) : (e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2.0f);
             Color fg = (e.Item != null && e.Item.Selected) ? _theme.TextPrimary : _theme.TextSecondary;
             using (Pen pen = new Pen(fg, 1.4f))
             {
@@ -2332,7 +2331,7 @@ namespace ShakeCursor
 
             if (e.Item.Selected && e.Item.Enabled)
             {
-                RectangleF rect = new RectangleF(1.0f, 1.0f, e.Item.Width - 2.0f, e.Item.Height - 2.0f);
+                RectangleF rect = new RectangleF(6.0f, 1.0f, e.Item.Width - 12.0f, e.Item.Height - 2.0f);
                 Color hoverColor;
                 if (icon == TrayMenuIconKind.Exit)
                 {
@@ -2378,7 +2377,7 @@ namespace ShakeCursor
                     fg = _theme.TextSecondary;
                 }
 
-                DrawMenuGlyph(g, 17.5f, e.Item.Height / 2.0f, icon, isChecked, fg);
+                DrawMenuGlyph(g, 21.0f, e.Item.Height / 2.0f, icon, isChecked, fg);
             }
         }
 
@@ -2514,6 +2513,8 @@ namespace ShakeCursor
             {
                 e.TextColor = _theme.TextPrimary;
             }
+            e.TextRectangle = new Rectangle(40, 0, Math.Max(10, e.Item.Width - 58), e.Item.Height);
+            e.TextFormat = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             base.OnRenderItemText(e);
         }
 
@@ -2522,7 +2523,7 @@ namespace ShakeCursor
             int y = e.Item.Height / 2;
             using (Pen pen = new Pen(_theme.Divider, 1.0f))
             {
-                e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
+                e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
             }
         }
 
@@ -2561,7 +2562,8 @@ namespace ShakeCursor
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             RectangleF r = new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1.5f, rect.Height - 1.5f);
-            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(r.X, r.Y, r.Width, r.Height, 11.0f))
+            float cornerRadius = Math.Max(4.5f, Math.Min(11.0f, rect.Height * 0.26f));
+            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(r.X, r.Y, r.Width, r.Height, cornerRadius))
             {
                 Color top = theme.IsDark ? Color.FromArgb(38, 38, 48) : Color.White;
                 Color bot = theme.IsDark ? Color.FromArgb(27, 27, 34) : Color.FromArgb(240, 240, 245);

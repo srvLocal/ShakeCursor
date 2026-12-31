@@ -120,11 +120,10 @@ namespace ShakeCursor
             _trayMenu = new ContextMenuStrip();
             _menuRenderer = new ThemedMenuRenderer(_theme);
             _trayMenu.Renderer = _menuRenderer;
-            _trayMenu.ShowImageMargin = true;
+            _trayMenu.ShowImageMargin = false;
             _trayMenu.ShowCheckMargin = false;
-            _trayMenu.ImageScalingSize = new Size(16, 16);
-            _trayMenu.Padding = new Padding(5, 5, 5, 5);
-            _trayMenu.MinimumSize = new Size(226, 0);
+            _trayMenu.Padding = new Padding(0, 5, 0, 5);
+            _trayMenu.MinimumSize = new Size(232, 0);
             _trayMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
             _menuHeaderControl = new TrayMenuHeaderControl(_theme);
@@ -132,9 +131,9 @@ namespace ShakeCursor
             _menuHeaderHost.AutoSize = false;
             _menuHeaderHost.Margin = Padding.Empty;
             _menuHeaderHost.Padding = Padding.Empty;
-            _menuHeaderHost.Size = new Size(216, 44);
+            _menuHeaderHost.Size = new Size(232, 46);
 
-            Padding itemPad = new Padding(2, 4, 10, 4);
+            Padding itemPad = new Padding(32, 5, 18, 5);
 
             _menuUpdateAvailable = new ToolStripMenuItem();
             _menuUpdateAvailable.Tag = TrayMenuIconKind.Update;
@@ -185,10 +184,10 @@ namespace ShakeCursor
             ToolStripDropDownMenu pauseDropDown = _menuPauseTimed.DropDown as ToolStripDropDownMenu;
             if (pauseDropDown != null)
             {
-                pauseDropDown.ShowImageMargin = true;
+                pauseDropDown.ShowImageMargin = false;
                 pauseDropDown.ShowCheckMargin = false;
-                pauseDropDown.ImageScalingSize = new Size(16, 16);
-                pauseDropDown.Padding = new Padding(5, 5, 5, 5);
+                pauseDropDown.Padding = new Padding(0, 5, 0, 5);
+                pauseDropDown.MinimumSize = new Size(156, 0);
                 pauseDropDown.Font = _trayMenu.Font;
                 pauseDropDown.Opening += delegate
                 {
@@ -242,7 +241,7 @@ namespace ShakeCursor
             };
             _trayMenu.Opened += delegate
             {
-                int w = Math.Max(216, _trayMenu.DisplayRectangle.Width);
+                int w = Math.Max(232, _trayMenu.ClientSize.Width);
                 _menuHeaderControl.Width = w;
                 _menuHeaderHost.Width = w;
             };
