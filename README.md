@@ -15,7 +15,7 @@
   - pixel-art cursors (automatically switched to crisp `NearestNeighbor` scaling),
   - Windows 11 Accessibility pointer styles (Black, Inverted, Custom Color),
   - standard white pointer (rendered as a razor-sharp Windows 11 vector arrow).
-- **Optional locate pulse ring:** Soft expanding ring with 5 color presets (**Sapphire**, **White**, **Emerald**, **Amber**, **System**).
+- **Optional locate pulse ring:** Soft expanding ring with 5 color presets (**Blue**, **White**, **Green**, **Orange**, **System**).
 - **Click highlight mode (left / right):** Optional presentation/recording mode rendering soft expanding ripples on mouse clicks (distinct double ring for right-click) via passive Raw Input — zero global hooks, auto-paused in games.
 - **Hold duration presets:** `Fast (0.25s)` · `Mac (0.45s)` · `Long (0.80s)`.
 - **Settings profile menu:** Export your settings to JSON, import with validation, or reset to defaults from the footer **Profile ▾** menu.
