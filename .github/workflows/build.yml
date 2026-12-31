@@ -21,18 +21,23 @@ jobs:
         shell: powershell
         run: .\build.ps1 -Test
 
-      - name: Generate SHA-256 checksum
+      - name: Generate SHA-256 checksums
         shell: powershell
         run: |
-          $hash = (Get-FileHash -Path .\dist\ShakeCursor.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  ShakeCursor.exe" | Set-Content -Path .\dist\SHA256SUMS.txt -Encoding ascii
+          $lines = @()
+          foreach ($f in @('ShakeCursor-Setup.exe', 'ShakeCursor.exe')) {
+            $hash = (Get-FileHash -Path ".\dist\$f" -Algorithm SHA256).Hash.ToLower()
+            $lines += "$hash  $f"
+          }
+          $lines | Set-Content -Path .\dist\SHA256SUMS.txt -Encoding ascii
           Get-Content .\dist\SHA256SUMS.txt
 
-      - name: Upload artifact
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: ShakeCursor-win-x64
           path: |
+            dist/ShakeCursor-Setup.exe
             dist/ShakeCursor.exe
             dist/SHA256SUMS.txt
 
@@ -42,5 +47,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
+            dist/ShakeCursor-Setup.exe
             dist/ShakeCursor.exe
             dist/SHA256SUMS.txt

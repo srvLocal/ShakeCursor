@@ -19,6 +19,15 @@ namespace ShakeCursor
 
         private LanguagePillButton _langPill;
         private StatusPillButton _statusPill;
+        private UpdateBannerControl _updateBanner;
+        private string _pendingDownloadUrl;
+        private bool _autoCheckedUpdates;
+
+        private RoundedCardPanel _cardGeneral;
+        private RoundedCardPanel _cardAppearance;
+        private RoundedCardPanel _cardExcl;
+        private Label _lblAuthor;
+
         private ToggleSwitch _tglAutoStart;
         private ToggleSwitch _tglPauseFullscreen;
         private ToggleSwitch _tglAutoDetectGames;
@@ -77,7 +86,91 @@ namespace ShakeCursor
             if (Visible && !Disposing && !IsDisposed)
             {
                 RefreshAutoCursorPreview();
+                if (!_autoCheckedUpdates)
+                {
+                    _autoCheckedUpdates = true;
+                    StartSilentUpdateCheck();
+                }
             }
+        }
+
+        private void StartSilentUpdateCheck()
+        {
+            const string currentVersion = "1.5.0.0";
+            bool preferPortable = AppSettings.IsCurrentProcessPortable();
+            UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
+            {
+                if (IsDisposed || Disposing || !res.Success || !res.UpdateAvailable)
+                {
+                    return;
+                }
+
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        ShowUpdateBanner(res.LatestVersion, res.DirectDownloadUrl ?? res.ReleaseUrl);
+                    }));
+                }
+                catch
+                {
+                    // Ignore UI shutdown races
+                }
+            });
+        }
+
+        public void ShowUpdateBanner(string latestVersion, string downloadUrl)
+        {
+            if (_updateBanner == null)
+            {
+                return;
+            }
+
+            _pendingDownloadUrl = downloadUrl;
+            _updateBanner.SetContent(
+                Localizer.F("update.banner_text", latestVersion),
+                Localizer.T("update.download"));
+            if (!_updateBanner.Visible)
+            {
+                _updateBanner.Visible = true;
+                ReflowLayout();
+            }
+        }
+
+        public void HideUpdateBanner()
+        {
+            if (_updateBanner != null && _updateBanner.Visible)
+            {
+                _updateBanner.Visible = false;
+                ReflowLayout();
+            }
+        }
+
+        private void ReflowLayout()
+        {
+            int pad = 18;
+            int y = 16 + 58;
+            if (_updateBanner.Visible)
+            {
+                _updateBanner.Location = new Point(pad, y);
+                y += _updateBanner.Height + 10;
+            }
+
+            _cardGeneral.Location = new Point(pad, y);
+            y += _cardGeneral.Height + 10;
+
+            _cardAppearance.Location = new Point(pad, y);
+            y += _cardAppearance.Height + 10;
+
+            _cardExcl.Location = new Point(pad, y);
+            y += _cardExcl.Height + 12;
+
+            _lblAuthor.Location = new Point(pad + 2, y + 1);
+            _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _btnClose.Location = new Point(ClientSize.Width - pad - 94, y);
+            _btnPreview.Location = new Point(_btnClose.Left - 156, y);
+
+            ClientSize = new Size(540, y + 32 + pad);
         }
 
         protected override void Dispose(bool disposing)
@@ -216,8 +309,17 @@ namespace ShakeCursor
 
             y += 58;
 
+            _updateBanner = new UpdateBannerControl(_theme);
+            _updateBanner.Location = new Point(pad, y);
+            _updateBanner.Size = new Size(cardW, 42);
+            _updateBanner.Visible = false;
+            _updateBanner.DownloadClicked += OnDownloadUpdateClick;
+            _updateBanner.DismissClicked += HideUpdateBanner;
+            Controls.Add(_updateBanner);
+
             // Card 1: General (6 clean compact rows)
             RoundedCardPanel cardGeneral = new RoundedCardPanel(_theme);
+            _cardGeneral = cardGeneral;
             cardGeneral.Location = new Point(pad, y);
             cardGeneral.Size = new Size(cardW, 276);
 
@@ -277,6 +379,7 @@ namespace ShakeCursor
 
             // Card 2: Appearance & Response
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
+            _cardAppearance = cardAppearance;
             cardAppearance.Location = new Point(pad, y);
             cardAppearance.Size = new Size(cardW, 196);
 
@@ -361,6 +464,7 @@ namespace ShakeCursor
 
             // Card 3: Exclusions
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
+            _cardExcl = cardExcl;
             cardExcl.Location = new Point(pad, y);
             cardExcl.Size = new Size(cardW, 138);
 
@@ -407,7 +511,8 @@ namespace ShakeCursor
 
             // Footer
             Label lblAuthor = new Label();
-            lblAuthor.Text = "ShakeCursor v1.4 · SystemFix";
+            _lblAuthor = lblAuthor;
+            lblAuthor.Text = "ShakeCursor v1.5 · SystemFix";
             lblAuthor.Font = new Font("Segoe UI", 8.4F, FontStyle.Regular);
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
@@ -601,6 +706,23 @@ namespace ShakeCursor
             NotifySettingsChanged();
         }
 
+        private void OnDownloadUpdateClick()
+        {
+            if (string.IsNullOrEmpty(_pendingDownloadUrl))
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start(_pendingDownloadUrl);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("OpenUpdateDownload", ex);
+            }
+        }
+
         private void OnCheckUpdatesClick(object sender, EventArgs e)
         {
             if (_checkingUpdates)
@@ -612,8 +734,9 @@ namespace ShakeCursor
             _lblUpdates.Text = Localizer.T("update.checking");
             _lblUpdates.ForeColor = _theme.TextMuted;
 
-            const string currentVersion = "1.4.0.0";
-            UpdateChecker.CheckAsync(currentVersion, delegate(UpdateCheckResult res)
+            const string currentVersion = "1.5.0.0";
+            bool preferPortable = AppSettings.IsCurrentProcessPortable();
+            UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
                 if (IsDisposed || Disposing)
                 {
@@ -634,27 +757,11 @@ namespace ShakeCursor
                         }
                         else if (res.UpdateAvailable)
                         {
-                            DialogResult answer = MessageBox.Show(
-                                this,
-                                Localizer.F("update.available", res.LatestVersion),
-                                "ShakeCursor",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxIcon.Information);
-                            if (answer == DialogResult.Yes && !string.IsNullOrEmpty(res.ReleaseUrl))
-                            {
-                                try
-                                {
-                                    Process.Start(res.ReleaseUrl);
-                                }
-                                catch (Exception ex)
-                                {
-                                    AppLogger.LogError("OpenReleaseUrl", ex);
-                                }
-                            }
+                            ShowUpdateBanner(res.LatestVersion, res.DirectDownloadUrl ?? res.ReleaseUrl);
                         }
                         else
                         {
-                            MessageBox.Show(this, Localizer.F("update.latest", "1.4.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            MessageBox.Show(this, Localizer.F("update.latest", "1.5.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                     }));
                 }

@@ -1415,6 +1415,167 @@ namespace ShakeCursor
         }
     }
 
+    public sealed class UpdateBannerControl : Control
+    {
+        private readonly ThemePalette _theme;
+        private string _message = string.Empty;
+        private string _buttonText = "Скачать";
+        private bool _hoverDownload;
+        private bool _hoverClose;
+
+        public event Action DownloadClicked;
+        public event Action DismissClicked;
+
+        public UpdateBannerControl(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(504, 42);
+            BackColor = theme.WindowBg;
+            Font = new Font("Segoe UI", 8.9F, FontStyle.Bold);
+        }
+
+        public void SetContent(string message, string buttonText)
+        {
+            _message = message ?? string.Empty;
+            _buttonText = buttonText ?? string.Empty;
+            Invalidate();
+        }
+
+        private RectangleF GetCloseRect()
+        {
+            return new RectangleF(Width - 30.0f, (Height - 24.0f) / 2.0f, 24.0f, 24.0f);
+        }
+
+        private RectangleF GetDownloadRect()
+        {
+            return new RectangleF(Width - 128.0f, (Height - 26.0f) / 2.0f, 92.0f, 26.0f);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool hDl = GetDownloadRect().Contains(e.Location);
+            bool hCl = GetCloseRect().Contains(e.Location);
+            if (hDl != _hoverDownload || hCl != _hoverClose)
+            {
+                _hoverDownload = hDl;
+                _hoverClose = hCl;
+                Cursor = (hDl || hCl) ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_hoverDownload || _hoverClose)
+            {
+                _hoverDownload = false;
+                _hoverClose = false;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                if (GetDownloadRect().Contains(e.Location))
+                {
+                    Action handler = DownloadClicked;
+                    if (handler != null) handler();
+                }
+                else if (GetCloseRect().Contains(e.Location))
+                {
+                    Action handler = DismissClicked;
+                    if (handler != null) handler();
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.WindowBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 9.0f))
+            {
+                using (SolidBrush fill = new SolidBrush(_theme.AccentSoft))
+                {
+                    g.FillPath(fill, path);
+                }
+                using (Pen pen = new Pen(Color.FromArgb(165, _theme.Accent), 1.2f))
+                {
+                    g.DrawPath(pen, path);
+                }
+            }
+
+            // Accent dot indicator
+            using (SolidBrush dot = new SolidBrush(_theme.Accent))
+            {
+                g.FillEllipse(dot, 13.0f, (Height - 8.0f) / 2.0f, 8.0f, 8.0f);
+            }
+
+            RectangleF dlRect = GetDownloadRect();
+            Rectangle msgRect = new Rectangle(28, 0, Math.Max(10, (int)dlRect.Left - 36), Height);
+            TextRenderer.DrawText(
+                g,
+                _message,
+                Font,
+                msgRect,
+                _theme.IsDark ? Color.White : _theme.AccentPressed,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+
+            using (GraphicsPath btnPath = ThemePalette.CreateRoundedRectPath(dlRect.X, dlRect.Y, dlRect.Width, dlRect.Height, 6.0f))
+            using (SolidBrush btnFill = new SolidBrush(_hoverDownload ? _theme.AccentHover : _theme.Accent))
+            {
+                g.FillPath(btnFill, btnPath);
+            }
+
+            using (Font btnFont = new Font("Segoe UI", 8.4F, FontStyle.Bold))
+            {
+                TextRenderer.DrawText(
+                    g,
+                    _buttonText,
+                    btnFont,
+                    Rectangle.Round(dlRect),
+                    Color.White,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
+
+            RectangleF clRect = GetCloseRect();
+            if (_hoverClose)
+            {
+                using (GraphicsPath clPath = ThemePalette.CreateRoundedRectPath(clRect.X, clRect.Y, clRect.Width, clRect.Height, 5.0f))
+                using (SolidBrush clFill = new SolidBrush(Color.FromArgb(55, _theme.TextPrimary)))
+                {
+                    g.FillPath(clFill, clPath);
+                }
+            }
+
+            using (Pen xPen = new Pen(_hoverClose ? _theme.TextPrimary : _theme.TextSecondary, 1.5f))
+            {
+                xPen.StartCap = LineCap.Round;
+                xPen.EndCap = LineCap.Round;
+                float cx = clRect.Left + clRect.Width / 2.0f;
+                float cy = clRect.Top + clRect.Height / 2.0f;
+                float d = 3.5f;
+                g.DrawLine(xPen, cx - d, cy - d, cx + d, cy + d);
+                g.DrawLine(xPen, cx + d, cy - d, cx - d, cy + d);
+            }
+        }
+    }
+
     public sealed class ThemedMenuRenderer : ToolStripProfessionalRenderer
     {
         private readonly ThemePalette _theme;

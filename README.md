@@ -2,7 +2,7 @@
 
 **macOS-style "shake mouse pointer to locate" for Windows 11** — lightweight (~135 KB), zero external dependencies, game-safe, animated `.ani` custom cursor support, VSync-smooth, and built with Windows 11's native C# compiler.
 
-[Русская версия (README.ru.md)](README.ru.md) · **Author:** SystemFix · **License:** MIT · **Version:** 1.4
+[Русская версия (README.ru.md)](README.ru.md) · **Author:** SystemFix · **License:** MIT · **Version:** 1.5
 
 ---
 
@@ -26,24 +26,21 @@
   - Auto-pauses in fullscreen/borderless apps and when the system cursor is hidden.
   - Automatically detects games from Steam (multi-drive `libraryfolders.vdf`), Epic Games, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, and `*\Games\*`, plus `WTSEnumerateProcesses` fallback for kernel anti-cheat protected titles.
   - Shows a subtle tray notification when a game is auto-added; manual removals go to a whitelist so they aren't re-added.
-- **Native Windows 11 Fluent UI:** Syncs automatically with Light/Dark theme **and** your Windows 11 system accent color live, animated toggle switches, hover-`×` exclusions list with `auto` badges, auto **EN/RU** language detection + instant switcher, manual GitHub update checker.
+- **Native Windows 11 Fluent UI:** Syncs automatically with Light/Dark theme **and** your Windows 11 system accent color live, animated toggle switches, hover-`×` exclusions list with `auto` badges, auto **EN/RU** language detection + instant switcher.
+- **Safe Windows updates & graphical installer (`ShakeCursor-Setup.exe`):** When Settings opens, ShakeCursor checks GitHub Releases metadata and shows a sleek in-app update banner (`Download` opens your browser directly to `ShakeCursor-Setup.exe` or portable `ShakeCursor.exe`). Double-click the setup app to install or update cleanly with Start Menu shortcut and standard **Windows Installed Apps** uninstall — no admin rights needed.
 - **Portable mode:** Drop an empty `portable.txt` next to `ShakeCursor.exe` to store `settings.json` and `shake.log` alongside the app.
 
 ## Build, Test & Install
 
 ```powershell
-# Build dist\ShakeCursor.exe (no SDK install needed — uses built-in .NET Framework 4.8 csc.exe)
+# Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 38 unit tests
+# Build and run all 40 unit tests
 .\build.ps1 -Test
-
-# Install to %LOCALAPPDATA%\ShakeCursor with a Start Menu shortcut
-.\install.ps1
-
-# Uninstall cleanly (keeps or removes settings with -RemoveSettings)
-.\uninstall.ps1
 ```
+
+Or simply double-click **`dist\ShakeCursor-Setup.exe`** for the graphical Windows 11 installer/updater.
 
 ## Usage
 

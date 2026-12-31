@@ -13,6 +13,7 @@ namespace ShakeCursor
         public bool UpdateAvailable { get; set; }
         public string LatestVersion { get; set; }
         public string ReleaseUrl { get; set; }
+        public string DirectDownloadUrl { get; set; }
         public string ErrorMessage { get; set; }
     }
 
@@ -97,7 +98,61 @@ namespace ShakeCursor
             return match.Groups[1].Value.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\");
         }
 
+        public static string ExtractAssetDownloadUrl(string json, bool preferPortable, string fallbackReleaseUrl)
+        {
+            if (string.IsNullOrEmpty(json))
+            {
+                return fallbackReleaseUrl;
+            }
+
+            string preferredName = preferPortable ? "ShakeCursor.exe" : "ShakeCursor-Setup.exe";
+            string secondaryName = preferPortable ? "ShakeCursor-Setup.exe" : "ShakeCursor.exe";
+
+            string pattern = "\"browser_download_url\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"";
+            MatchCollection matches = Regex.Matches(json, pattern, RegexOptions.IgnoreCase);
+
+            string preferredMatch = null;
+            string secondaryMatch = null;
+
+            for (int i = 0; i < matches.Count; i++)
+            {
+                string rawUrl = matches[i].Groups[1].Value.Replace("\\/", "/").Replace("\\\"", "\"").Replace("\\\\", "\\");
+                string cleanPath = rawUrl;
+                int qIdx = cleanPath.IndexOf('?');
+                if (qIdx >= 0)
+                {
+                    cleanPath = cleanPath.Substring(0, qIdx);
+                }
+
+                if (cleanPath.EndsWith("/" + preferredName, StringComparison.OrdinalIgnoreCase))
+                {
+                    preferredMatch = rawUrl;
+                    break;
+                }
+                if (secondaryMatch == null && cleanPath.EndsWith("/" + secondaryName, StringComparison.OrdinalIgnoreCase))
+                {
+                    secondaryMatch = rawUrl;
+                }
+            }
+
+            if (!string.IsNullOrEmpty(preferredMatch))
+            {
+                return preferredMatch;
+            }
+            if (!string.IsNullOrEmpty(secondaryMatch))
+            {
+                return secondaryMatch;
+            }
+
+            return fallbackReleaseUrl;
+        }
+
         public static void CheckAsync(string currentVersion, Action<UpdateCheckResult> callback)
+        {
+            CheckAsync(currentVersion, false, callback);
+        }
+
+        public static void CheckAsync(string currentVersion, bool preferPortable, Action<UpdateCheckResult> callback)
         {
             if (callback == null)
             {
@@ -106,12 +161,12 @@ namespace ShakeCursor
 
             ThreadPool.QueueUserWorkItem(delegate
             {
-                UpdateCheckResult result = CheckSync(currentVersion);
+                UpdateCheckResult result = CheckSync(currentVersion, preferPortable);
                 callback(result);
             });
         }
 
-        private static UpdateCheckResult CheckSync(string currentVersion)
+        private static UpdateCheckResult CheckSync(string currentVersion, bool preferPortable)
         {
             UpdateCheckResult result = new UpdateCheckResult();
             try
@@ -152,6 +207,7 @@ namespace ShakeCursor
                         result.ReleaseUrl = string.IsNullOrEmpty(htmlUrl)
                             ? "https://github.com/SystemFix/ShakeCursor/releases"
                             : htmlUrl;
+                        result.DirectDownloadUrl = ExtractAssetDownloadUrl(json, preferPortable, result.ReleaseUrl);
                         result.UpdateAvailable = IsNewerVersion(currentVersion, tagName);
                         return result;
                     }

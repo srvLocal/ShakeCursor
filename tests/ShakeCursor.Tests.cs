@@ -56,6 +56,8 @@ namespace ShakeCursor.Tests
             Run("Test_AppSettings_HoldPresetsAndV13LegacyJson", Test_AppSettings_HoldPresetsAndV13LegacyJson);
             Run("Test_Animation_CustomHoldAndPulseProgress", Test_Animation_CustomHoldAndPulseProgress);
             Run("Test_UpdateChecker_VersionComparisonAndJsonParsing", Test_UpdateChecker_VersionComparisonAndJsonParsing);
+            Run("Test_UpdateChecker_ExtractAssetDownloadUrl_SetupPortableAndFallback", Test_UpdateChecker_ExtractAssetDownloadUrl_SetupPortableAndFallback);
+            Run("Test_AppSettings_IsPortableMode_DetectsFlagFile", Test_AppSettings_IsPortableMode_DetectsFlagFile);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -920,6 +922,44 @@ namespace ShakeCursor.Tests
             string sampleJson = "{\"tag_name\":\"v1.5.0\",\"html_url\":\"https:\\/\\/github.com\\/SystemFix\\/ShakeCursor\\/releases\\/tag\\/v1.5.0\"}";
             AssertEqual("v1.5.0", UpdateChecker.ExtractJsonStringField(sampleJson, "tag_name"), "Extracts tag_name");
             AssertEqual("https://github.com/SystemFix/ShakeCursor/releases/tag/v1.5.0", UpdateChecker.ExtractJsonStringField(sampleJson, "html_url"), "Extracts and unescapes html_url");
+        }
+
+        private static void Test_UpdateChecker_ExtractAssetDownloadUrl_SetupPortableAndFallback()
+        {
+            string releaseJson =
+                "{\"tag_name\":\"v1.6.0\",\"html_url\":\"https:\\/\\/github.com\\/SystemFix\\/ShakeCursor\\/releases\\/tag\\/v1.6.0\"," +
+                "\"assets\":[" +
+                "{\"browser_download_url\":\"https:\\/\\/github.com\\/SystemFix\\/ShakeCursor\\/releases\\/download\\/v1.6.0\\/ShakeCursor.exe\"}," +
+                "{\"browser_download_url\":\"https:\\/\\/github.com\\/SystemFix\\/ShakeCursor\\/releases\\/download\\/v1.6.0\\/ShakeCursor-Setup.exe\"}" +
+                "]}";
+
+            string setupUrl = UpdateChecker.ExtractAssetDownloadUrl(releaseJson, false, "https://fallback");
+            AssertEqual("https://github.com/SystemFix/ShakeCursor/releases/download/v1.6.0/ShakeCursor-Setup.exe", setupUrl, "Non-portable prefers Setup.exe");
+
+            string portableUrl = UpdateChecker.ExtractAssetDownloadUrl(releaseJson, true, "https://fallback");
+            AssertEqual("https://github.com/SystemFix/ShakeCursor/releases/download/v1.6.0/ShakeCursor.exe", portableUrl, "Portable prefers bare ShakeCursor.exe");
+
+            string fallback = UpdateChecker.ExtractAssetDownloadUrl("{\"tag_name\":\"v1.6.0\"}", false, "https://fallback");
+            AssertEqual("https://fallback", fallback, "Falls back to html_url when no assets match");
+        }
+
+        private static void Test_AppSettings_IsPortableMode_DetectsFlagFile()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "shakecursor_portflag_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            try
+            {
+                AssertFalse(AppSettings.IsPortableMode(tempDir), "No portable.txt -> false");
+                File.WriteAllText(Path.Combine(tempDir, "portable.txt"), "");
+                AssertTrue(AppSettings.IsPortableMode(tempDir), "portable.txt present -> true");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, true);
+                }
+            }
         }
     }
 }

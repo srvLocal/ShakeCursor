@@ -374,21 +374,41 @@ namespace ShakeCursor
             return copy;
         }
 
+        public static bool IsPortableMode(string exeDirectory)
+        {
+            if (string.IsNullOrEmpty(exeDirectory))
+            {
+                return false;
+            }
+
+            try
+            {
+                return File.Exists(Path.Combine(exeDirectory, "portable.txt"));
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool IsCurrentProcessPortable()
+        {
+            try
+            {
+                string exeDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+                return IsPortableMode(exeDir);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         public static string ResolveSettingsPath(string exeDirectory, string appDataDirectory)
         {
-            if (!string.IsNullOrEmpty(exeDirectory))
+            if (IsPortableMode(exeDirectory))
             {
-                try
-                {
-                    if (File.Exists(Path.Combine(exeDirectory, "portable.txt")))
-                    {
-                        return Path.Combine(exeDirectory, "settings.json");
-                    }
-                }
-                catch
-                {
-                    // Fall back to AppData
-                }
+                return Path.Combine(exeDirectory, "settings.json");
             }
 
             return Path.Combine(appDataDirectory, "ShakeCursor", "settings.json");

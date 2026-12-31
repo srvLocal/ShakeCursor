@@ -8,9 +8,11 @@ $ErrorActionPreference = 'Stop'
 
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SrcDir = Join-Path $RootDir 'src'
+$InstallerDir = Join-Path $RootDir 'installer'
 $TestDir = Join-Path $RootDir 'tests'
 $DistDir = Join-Path $RootDir 'dist'
 $ExePath = Join-Path $DistDir 'ShakeCursor.exe'
+$SetupExePath = Join-Path $DistDir 'ShakeCursor-Setup.exe'
 $TestExePath = Join-Path $DistDir 'ShakeCursor.Tests.exe'
 $IconPath = Join-Path $DistDir 'app.ico'
 $ManifestPath = Join-Path $SrcDir 'app.manifest'
@@ -170,6 +172,46 @@ if ($LASTEXITCODE -ne 0) {
 $exeInfo = Get-Item $ExePath
 $sizeKb = [Math]::Round($exeInfo.Length / 1KB, 1)
 Write-Host "Built $ExePath ($sizeKb KB)" -ForegroundColor Green
+
+Write-Host 'Compiling ShakeCursor-Setup.exe...' -ForegroundColor Cyan
+$setupSources = @(
+    (Join-Path $InstallerDir 'SetupProgram.cs'),
+    (Join-Path $SrcDir 'AssemblyInfo.cs'),
+    (Join-Path $SrcDir 'NativeMethods.cs'),
+    (Join-Path $SrcDir 'ThemePalette.cs'),
+    (Join-Path $SrcDir 'Localizer.cs'),
+    (Join-Path $SrcDir 'AppLogger.cs'),
+    (Join-Path $SrcDir 'AniCursorParser.cs'),
+    (Join-Path $SrcDir 'CustomCursorCapture.cs'),
+    (Join-Path $SrcDir 'CursorRenderer.cs'),
+    (Join-Path $SrcDir 'ModernControls.cs')
+)
+
+$setupArgs = @(
+    '/nologo',
+    '/platform:x64',
+    '/target:winexe',
+    '/optimize+',
+    '/codepage:65001',
+    '/utf8output',
+    '/warn:4',
+    "/win32manifest:$ManifestPath",
+    "/win32icon:$IconPath",
+    "/resource:$ExePath,ShakeCursor.Payload.exe",
+    '/reference:System.dll',
+    '/reference:System.Drawing.dll',
+    '/reference:System.Windows.Forms.dll',
+    "/out:$SetupExePath"
+) + $setupSources
+
+& $CscPath @setupArgs
+if ($LASTEXITCODE -ne 0) {
+    throw "Installer compilation failed with exit code $LASTEXITCODE"
+}
+
+$setupInfo = Get-Item $SetupExePath
+$setupSizeKb = [Math]::Round($setupInfo.Length / 1KB, 1)
+Write-Host "Built $SetupExePath ($setupSizeKb KB)" -ForegroundColor Green
 
 if ($Test) {
     Write-Host 'Compiling unit tests...' -ForegroundColor Cyan
