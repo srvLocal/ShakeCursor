@@ -2301,23 +2301,7 @@ namespace ShakeCursor
 
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float cx = e.Item != null ? (e.Item.Width - 18.0f) : (e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2.0f);
-            float cy = e.Item != null ? (e.Item.Height / 2.0f) : (e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2.0f);
-            Color fg = (e.Item != null && e.Item.Selected) ? _theme.TextPrimary : _theme.TextSecondary;
-            using (Pen pen = new Pen(fg, 1.4f))
-            {
-                pen.StartCap = LineCap.Round;
-                pen.EndCap = LineCap.Round;
-                pen.LineJoin = LineJoin.Round;
-                g.DrawLines(pen, new PointF[]
-                {
-                    new PointF(cx - 2.0f, cy - 3.6f),
-                    new PointF(cx + 1.8f, cy),
-                    new PointF(cx - 2.0f, cy + 3.6f)
-                });
-            }
+            // Submenu chevron is rendered in OnRenderMenuItemBackground to avoid ArrowRectangle clipping on partial repaints
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -2380,11 +2364,30 @@ namespace ShakeCursor
                 DrawMenuGlyph(g, 21.0f, e.Item.Height / 2.0f, icon, isChecked, fg);
             }
 
+            if (mi != null && mi.HasDropDownItems)
+            {
+                float cx = e.Item.Width - 18.0f;
+                float cy = e.Item.Height / 2.0f;
+                Color arrowColor = e.Item.Selected ? _theme.TextPrimary : _theme.TextSecondary;
+                using (Pen arrowPen = new Pen(arrowColor, 1.4f))
+                {
+                    arrowPen.StartCap = LineCap.Round;
+                    arrowPen.EndCap = LineCap.Round;
+                    arrowPen.LineJoin = LineJoin.Round;
+                    g.DrawLines(arrowPen, new PointF[]
+                    {
+                        new PointF(cx - 2.0f, cy - 3.6f),
+                        new PointF(cx + 1.8f, cy),
+                        new PointF(cx - 2.0f, cy + 3.6f)
+                    });
+                }
+            }
+
             if (ShouldDrawRowHairline(e.Item))
             {
                 Color hairline = _theme.IsDark
-                    ? Color.FromArgb(39, 39, 48)
-                    : Color.FromArgb(235, 236, 242);
+                    ? Color.FromArgb(43, 43, 52)
+                    : Color.FromArgb(228, 230, 238);
                 int y = e.Item.Height - 1;
                 using (Pen div = new Pen(hairline, 1.0f))
                 {
@@ -2420,7 +2423,7 @@ namespace ShakeCursor
                     return false;
                 }
 
-                return !next.Selected;
+                return true;
             }
 
             return false;
@@ -2567,8 +2570,8 @@ namespace ShakeCursor
         {
             int y = e.Item.Height / 2;
             Color sepColor = _theme.IsDark
-                ? Color.FromArgb(54, 54, 66)
-                : Color.FromArgb(216, 218, 228);
+                ? Color.FromArgb(60, 60, 74)
+                : Color.FromArgb(208, 211, 222);
             using (Pen pen = new Pen(sepColor, 1.0f))
             {
                 e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
