@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Reflection;
 using System.Windows.Forms;
 
@@ -15,6 +16,7 @@ namespace ShakeCursor
         private readonly string _exePath;
         private readonly uint _ownProcessId;
 
+        private readonly ThemePalette _theme;
         private readonly AppSettings _settings;
         private readonly ShakeDetector _detector;
         private readonly AnimationStateMachine _animation;
@@ -29,6 +31,7 @@ namespace ShakeCursor
         private readonly ToolStripMenuItem _menuTogglePause;
 
         private SettingsForm _settingsForm;
+        private CapturedCursor _activeCapturedCursor;
         private bool _timerPeriodActive;
         private long _lastGuardCheckMs;
         private long _previewGraceUntilMs;
@@ -44,9 +47,15 @@ namespace ShakeCursor
             _settingsPath = AppSettings.GetDefaultSettingsPath();
             _exePath = Assembly.GetExecutingAssembly().Location;
             _ownProcessId = NativeMethods.GetCurrentProcessId();
+            _theme = ThemePalette.CreateCurrent();
 
+            bool isFirstRun = !File.Exists(_settingsPath);
             _settings = AppSettings.Load(_settingsPath);
-            // Keep AutoStart checkbox aligned with real registry state if user removed it externally
+            if (isFirstRun && CustomCursorCapture.HasCustomUserCursor())
+            {
+                _settings.CursorStyle = "System";
+            }
+
             if (_settings.AutoStart != AppSettings.IsAutoStartEnabled())
             {
                 _settings.AutoStart = AppSettings.IsAutoStartEnabled();
@@ -70,15 +79,21 @@ namespace ShakeCursor
             _pausedIcon = CursorRenderer.CreateTrayIcon(true);
 
             ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Renderer = new ThemedMenuRenderer(_theme);
+            menu.ShowImageMargin = false;
+            menu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
             ToolStripMenuItem menuSettings = new ToolStripMenuItem("Настройки…");
             menuSettings.Font = new Font(menuSettings.Font, FontStyle.Bold);
+            menuSettings.Padding = new Padding(8, 3, 14, 3);
             menuSettings.Click += delegate { ShowSettingsWindow(); };
 
             _menuTogglePause = new ToolStripMenuItem();
+            _menuTogglePause.Padding = new Padding(8, 3, 14, 3);
             _menuTogglePause.Click += delegate { TogglePaused(); };
 
             ToolStripMenuItem menuExit = new ToolStripMenuItem("Выход");
+            menuExit.Padding = new Padding(8, 3, 14, 3);
             menuExit.Click += delegate { ExitApplication(); };
 
             menu.Items.Add(menuSettings);
@@ -148,10 +163,13 @@ namespace ShakeCursor
                 return;
             }
 
-            // Lazy guard check only when motion actually looks like a shake.
-            // checkHiddenCursor is true here because our overlay is NOT active yet.
-            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, true))
+            string autoDetectedGame;
+            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, true, out autoDetectedGame))
             {
+                if (autoDetectedGame != null)
+                {
+                    RecordAutoExcludedGame(autoDetectedGame);
+                }
                 _detector.Reset();
                 return;
             }
@@ -159,10 +177,32 @@ namespace ShakeCursor
             StartOverlayAnimation(cursorX, cursorY, dpiScale, nowMs, false);
         }
 
+        private void RecordAutoExcludedGame(string exeName)
+        {
+            if (_settings.AddAutoExclusion(exeName))
+            {
+                AppSettings.Save(_settings, _settingsPath);
+                if (_settingsForm != null && !_settingsForm.IsDisposed)
+                {
+                    _settingsForm.RefreshFromExternalChange();
+                }
+            }
+        }
+
         private void StartOverlayAnimation(int cursorX, int cursorY, double dpiScale, long nowMs, bool isPreview)
         {
             _previewGraceUntilMs = isPreview ? (nowMs + PreviewClickGraceMs) : 0;
             _lastGuardCheckMs = nowMs;
+
+            // IMPORTANT: Capture the live cursor image BEFORE calling MagShowSystemCursor(false)!
+            DisposeActiveCapturedCursor();
+            if (string.Equals(_settings.CursorStyle, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                _activeCapturedCursor = isPreview
+                    ? CustomCursorCapture.CapturePreviewCursor()
+                    : CustomCursorCapture.CaptureActiveCursor();
+            }
+
             _animation.Trigger(nowMs, _settings.MaxScale);
 
             double initialScale = _animation.Update(nowMs);
@@ -172,7 +212,7 @@ namespace ShakeCursor
             }
 
             // Flicker-free ordering: render & show overlay BEFORE hiding system cursor.
-            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _settings.CursorStyle);
+            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor);
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -198,10 +238,14 @@ namespace ShakeCursor
             if (!inPreviewGrace && (nowMs - _lastGuardCheckMs) >= ActiveGuardCheckIntervalMs)
             {
                 _lastGuardCheckMs = nowMs;
-                // IMPORTANT: checkHiddenCursor MUST be false while our cursorHider is hiding the system cursor!
                 bool checkHidden = !_cursorHider.IsHidden;
-                if (!_settings.Enabled || GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden))
+                string autoDetectedGame = null;
+                if (!_settings.Enabled || GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, out autoDetectedGame))
                 {
+                    if (autoDetectedGame != null)
+                    {
+                        RecordAutoExcludedGame(autoDetectedGame);
+                    }
                     StopAnimationImmediately();
                     return;
                 }
@@ -218,7 +262,7 @@ namespace ShakeCursor
             if (NativeMethods.GetCursorPos(out pt))
             {
                 double dpiScale = NativeMethods.GetDpiScaleAtPoint(pt.X, pt.Y);
-                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _settings.CursorStyle);
+                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor);
             }
         }
 
@@ -230,7 +274,17 @@ namespace ShakeCursor
             // Flicker-free ordering: restore real system cursor BEFORE hiding overlay.
             _cursorHider.Show();
             _overlay.HideOverlay();
+            DisposeActiveCapturedCursor();
             _detector.Reset();
+        }
+
+        private void DisposeActiveCapturedCursor()
+        {
+            if (_activeCapturedCursor != null)
+            {
+                _activeCapturedCursor.Dispose();
+                _activeCapturedCursor = null;
+            }
         }
 
         private void StartTimer()
@@ -271,6 +325,11 @@ namespace ShakeCursor
             _detector.Reset();
             AppSettings.Save(_settings, _settingsPath);
             UpdateTrayStatus();
+
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
         }
 
         private void UpdateTrayStatus()
@@ -298,9 +357,14 @@ namespace ShakeCursor
 
             if (_settingsForm == null || _settingsForm.IsDisposed)
             {
-                _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId);
+                _settingsForm = new SettingsForm(_settings, _activeIcon, _ownProcessId, _theme);
                 _settingsForm.SettingsChanged += OnSettingsChanged;
                 _settingsForm.PreviewRequested += OnPreviewRequested;
+                _settingsForm.TogglePauseRequested += TogglePaused;
+            }
+            else
+            {
+                _settingsForm.RefreshFromExternalChange();
             }
 
             if (!_settingsForm.Visible)
@@ -382,6 +446,8 @@ namespace ShakeCursor
             {
                 // Ignore shutdown restore errors
             }
+
+            DisposeActiveCapturedCursor();
 
             if (_settingsForm != null)
             {

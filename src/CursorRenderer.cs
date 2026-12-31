@@ -1,23 +1,37 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 
 namespace ShakeCursor
 {
     public static class CursorRenderer
     {
-        private static readonly PointF[] NormalizedArrow = new PointF[]
+        // Windows 11 crisp modern arrow (normalized to height 1.0, hotspot at 0,0)
+        private static readonly PointF[] WindowsArrow = new PointF[]
         {
             new PointF(0.00f, 0.00f),
-            new PointF(0.00f, 0.84f),
-            new PointF(0.21f, 0.65f),
-            new PointF(0.36f, 0.96f),
-            new PointF(0.48f, 0.90f),
-            new PointF(0.33f, 0.59f),
-            new PointF(0.60f, 0.59f)
+            new PointF(0.00f, 0.80f),
+            new PointF(0.18f, 0.63f),
+            new PointF(0.32f, 0.96f),
+            new PointF(0.45f, 0.90f),
+            new PointF(0.31f, 0.58f),
+            new PointF(0.57f, 0.57f)
         };
 
-        public const float ArrowWidthRatio = 0.65f;
+        // Classic macOS pointer silhouette (normalized to height 1.0, hotspot at 0,0)
+        private static readonly PointF[] MacOsArrow = new PointF[]
+        {
+            new PointF(0.00f, 0.00f),
+            new PointF(0.00f, 0.83f),
+            new PointF(0.21f, 0.63f),
+            new PointF(0.37f, 0.96f),
+            new PointF(0.51f, 0.90f),
+            new PointF(0.35f, 0.58f),
+            new PointF(0.64f, 0.57f)
+        };
+
+        public const float ArrowWidthRatio = 0.72f;
 
         public static void DrawArrow(Graphics g, float originX, float originY, float heightPx, string style)
         {
@@ -31,35 +45,36 @@ namespace ShakeCursor
             g.CompositingQuality = CompositingQuality.HighQuality;
 
             bool isMacOs = string.Equals(style, "MacOS", StringComparison.OrdinalIgnoreCase);
+            PointF[] source = isMacOs ? MacOsArrow : WindowsArrow;
 
-            PointF[] pts = new PointF[NormalizedArrow.Length];
-            for (int i = 0; i < NormalizedArrow.Length; i++)
+            PointF[] pts = new PointF[source.Length];
+            for (int i = 0; i < source.Length; i++)
             {
                 pts[i] = new PointF(
-                    originX + NormalizedArrow[i].X * heightPx,
-                    originY + NormalizedArrow[i].Y * heightPx);
+                    originX + source[i].X * heightPx,
+                    originY + source[i].Y * heightPx);
             }
 
             using (GraphicsPath path = new GraphicsPath())
             {
                 path.AddPolygon(pts);
 
-                // Soft multi-pass translucent drop shadow (macOS-like depth without slow CPU blur)
-                float baseShadowOffsetY = Math.Max(1.2f, heightPx * 0.028f);
-                float baseShadowOffsetX = Math.Max(0.4f, heightPx * 0.009f);
-                int[] alphas = new int[] { 20, 28, 36 };
-                float[] spreads = new float[] { heightPx * 0.085f, heightPx * 0.052f, heightPx * 0.028f };
+                // Smooth layered drop shadow
+                float shadowX = Math.Max(0.4f, heightPx * 0.012f);
+                float shadowY = Math.Max(1.0f, heightPx * 0.032f);
+                int[] alphas = new int[] { 14, 22, 32 };
+                float[] spreads = new float[] { heightPx * 0.095f, heightPx * 0.056f, heightPx * 0.026f };
 
                 for (int i = 0; i < alphas.Length; i++)
                 {
                     GraphicsState state = g.Save();
-                    g.TranslateTransform(baseShadowOffsetX, baseShadowOffsetY);
+                    g.TranslateTransform(shadowX, shadowY);
                     using (Pen shadowPen = new Pen(Color.FromArgb(alphas[i], 0, 0, 0), spreads[i]))
                     {
                         shadowPen.LineJoin = LineJoin.Round;
                         g.DrawPath(shadowPen, path);
                     }
-                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(alphas[i] + 10, 0, 0, 0)))
+                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(alphas[i] + 8, 0, 0, 0)))
                     {
                         g.FillPath(shadowBrush, path);
                     }
@@ -68,46 +83,98 @@ namespace ShakeCursor
 
                 if (isMacOs)
                 {
-                    float strokeWidth = Math.Max(1.6f, heightPx * 0.044f);
-                    // Subtle outer dark hairline so white outline stays crisp on white backgrounds
-                    using (Pen outerPen = new Pen(Color.FromArgb(145, 0, 0, 0), strokeWidth + Math.Max(1.0f, heightPx * 0.014f)))
+                    float strokeWidth = Math.Max(1.6f, heightPx * 0.050f);
+                    // Subtle outer edge so the white border stands out cleanly on light windows
+                    using (Pen outerEdge = new Pen(Color.FromArgb(145, 0, 0, 0), strokeWidth + Math.Max(0.9f, heightPx * 0.015f)))
                     {
-                        outerPen.LineJoin = LineJoin.Round;
-                        g.DrawPath(outerPen, path);
+                        outerEdge.LineJoin = LineJoin.Round;
+                        g.DrawPath(outerEdge, path);
                     }
 
-                    using (Pen whiteOutline = new Pen(Color.FromArgb(255, 255, 255, 255), strokeWidth))
+                    using (Pen whiteBorder = new Pen(Color.FromArgb(255, 255, 255, 255), strokeWidth))
                     {
-                        whiteOutline.LineJoin = LineJoin.Round;
-                        g.DrawPath(whiteOutline, path);
+                        whiteBorder.LineJoin = LineJoin.Round;
+                        g.DrawPath(whiteBorder, path);
                     }
 
-                    using (SolidBrush fill = new SolidBrush(Color.FromArgb(255, 10, 10, 12)))
+                    using (SolidBrush blackFill = new SolidBrush(Color.FromArgb(255, 8, 8, 10)))
                     {
-                        g.FillPath(fill, path);
+                        g.FillPath(blackFill, path);
                     }
                 }
                 else
                 {
-                    float strokeWidth = Math.Max(1.5f, heightPx * 0.038f);
-                    using (SolidBrush fill = new SolidBrush(Color.FromArgb(255, 255, 255, 255)))
+                    float strokeWidth = Math.Max(1.4f, heightPx * 0.036f);
+                    using (SolidBrush whiteFill = new SolidBrush(Color.FromArgb(255, 255, 255, 255)))
                     {
-                        g.FillPath(fill, path);
+                        g.FillPath(whiteFill, path);
                     }
 
-                    using (Pen outline = new Pen(Color.FromArgb(255, 18, 18, 22), strokeWidth))
+                    using (Pen darkOutline = new Pen(Color.FromArgb(255, 20, 20, 24), strokeWidth))
                     {
-                        outline.LineJoin = LineJoin.Round;
-                        g.DrawPath(outline, path);
+                        darkOutline.LineJoin = LineJoin.Round;
+                        g.DrawPath(darkOutline, path);
                     }
                 }
             }
         }
 
+        public static void DrawCapturedCursor(Graphics g, float hotspotX, float hotspotY, float heightPx, CapturedCursor captured)
+        {
+            if (g == null || captured == null || captured.Image == null || heightPx <= 1.0f)
+            {
+                return;
+            }
+
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.SmoothingMode = SmoothingMode.HighQuality;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.CompositingQuality = CompositingQuality.HighQuality;
+
+            float drawH = heightPx;
+            float drawW = heightPx * captured.AspectRatio;
+            float destX = hotspotX - drawW * captured.HotspotRatioX;
+            float destY = hotspotY - drawH * captured.HotspotRatioY;
+
+            // Soft drop shadow beneath the enlarged custom cursor
+            float shadowDx = Math.Max(0.8f, heightPx * 0.015f);
+            float shadowDy = Math.Max(1.4f, heightPx * 0.032f);
+            RectangleF shadowRect = new RectangleF(destX + shadowDx, destY + shadowDy, drawW, drawH);
+
+            ColorMatrix shadowMatrix = new ColorMatrix(new float[][]
+            {
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0, 0 },
+                new float[] { 0, 0, 0, 0.24f, 0 },
+                new float[] { 0, 0, 0, 0, 1 }
+            });
+
+            using (ImageAttributes attrs = new ImageAttributes())
+            {
+                attrs.SetColorMatrix(shadowMatrix, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+                PointF[] shadowDest = new PointF[]
+                {
+                    new PointF(shadowRect.Left, shadowRect.Top),
+                    new PointF(shadowRect.Right, shadowRect.Top),
+                    new PointF(shadowRect.Left, shadowRect.Bottom)
+                };
+                g.DrawImage(
+                    captured.Image,
+                    shadowDest,
+                    new RectangleF(0, 0, captured.Image.Width, captured.Image.Height),
+                    GraphicsUnit.Pixel,
+                    attrs);
+            }
+
+            RectangleF destRect = new RectangleF(destX, destY, drawW, drawH);
+            g.DrawImage(captured.Image, destRect);
+        }
+
         public static Icon CreateTrayIcon(bool paused)
         {
             const int size = 32;
-            using (Bitmap bmp = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            using (Bitmap bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
             {
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
@@ -115,33 +182,31 @@ namespace ShakeCursor
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
-                    // Subtle rounded badge background for crisp visibility on both light & dark taskbars
                     using (GraphicsPath bg = CreateRoundedRect(1, 1, size - 2, size - 2, 7))
                     {
                         Color bgColor = paused
-                            ? Color.FromArgb(220, 72, 72, 78)
-                            : Color.FromArgb(235, 32, 112, 224);
+                            ? Color.FromArgb(230, 76, 78, 86)
+                            : Color.FromArgb(245, 37, 99, 235);
                         using (SolidBrush bgBrush = new SolidBrush(bgColor))
                         {
                             g.FillPath(bgBrush, bg);
                         }
                     }
 
-                    // Arrow centered in badge
-                    PointF[] pts = new PointF[NormalizedArrow.Length];
+                    PointF[] pts = new PointF[WindowsArrow.Length];
                     float h = 21.0f;
-                    float ox = 9.0f;
+                    float ox = 9.5f;
                     float oy = 5.0f;
-                    for (int i = 0; i < NormalizedArrow.Length; i++)
+                    for (int i = 0; i < WindowsArrow.Length; i++)
                     {
-                        pts[i] = new PointF(ox + NormalizedArrow[i].X * h, oy + NormalizedArrow[i].Y * h);
+                        pts[i] = new PointF(ox + WindowsArrow[i].X * h, oy + WindowsArrow[i].Y * h);
                     }
 
                     using (GraphicsPath arrow = new GraphicsPath())
                     {
                         arrow.AddPolygon(pts);
-                        Color fillColor = paused ? Color.FromArgb(215, 210, 210, 215) : Color.White;
-                        Color strokeColor = paused ? Color.FromArgb(200, 45, 45, 50) : Color.FromArgb(230, 15, 42, 95);
+                        Color fillColor = paused ? Color.FromArgb(220, 212, 214, 220) : Color.White;
+                        Color strokeColor = paused ? Color.FromArgb(210, 42, 44, 50) : Color.FromArgb(235, 16, 40, 96);
                         using (SolidBrush fill = new SolidBrush(fillColor))
                         {
                             g.FillPath(fill, arrow);
@@ -155,12 +220,11 @@ namespace ShakeCursor
 
                     if (paused)
                     {
-                        // Small amber pause bars badge in bottom-right corner
-                        using (SolidBrush badgeBg = new SolidBrush(Color.FromArgb(255, 232, 162, 28)))
+                        using (SolidBrush badgeBg = new SolidBrush(Color.FromArgb(255, 245, 158, 11)))
                         {
                             g.FillEllipse(badgeBg, 18, 18, 13, 13);
                         }
-                        using (SolidBrush bar = new SolidBrush(Color.FromArgb(255, 25, 25, 28)))
+                        using (SolidBrush bar = new SolidBrush(Color.FromArgb(255, 24, 24, 28)))
                         {
                             g.FillRectangle(bar, 21.5f, 21.0f, 2.2f, 7.0f);
                             g.FillRectangle(bar, 25.3f, 21.0f, 2.2f, 7.0f);

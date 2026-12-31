@@ -31,6 +31,11 @@ namespace ShakeCursor.Tests
             Run("Test_Settings_ProcessNameNormalization", Test_Settings_ProcessNameNormalization);
             Run("Test_GameGuard_FullscreenRect_DistinguishesMaximizedFromBorderless", Test_GameGuard_FullscreenRect_DistinguishesMaximizedFromBorderless);
             Run("Test_GameGuard_ProcessExclusion_CaseInsensitive", Test_GameGuard_ProcessExclusion_CaseInsensitive);
+            Run("Test_GameDetector_ParseSteamLibraryVdf_MultipleDrives", Test_GameDetector_ParseSteamLibraryVdf_MultipleDrives);
+            Run("Test_GameDetector_IsGameExecutablePath_DetectsGamesAndRejectsUtilities", Test_GameDetector_IsGameExecutablePath_DetectsGamesAndRejectsUtilities);
+            Run("Test_Settings_AutoExclusion_RespectsWhitelistOnRemoveAndManualReAdd", Test_Settings_AutoExclusion_RespectsWhitelistOnRemoveAndManualReAdd);
+            Run("Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue", Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue);
+            Run("Test_Settings_CursorStyle_SupportsSystemWindowsMacOS", Test_Settings_CursorStyle_SupportsSystemWindowsMacOS);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -364,6 +369,88 @@ namespace ShakeCursor.Tests
             AssertTrue(GameGuard.IsProcessExcluded("CS2.EXE", list), "Exact case-insensitive match");
             AssertTrue(GameGuard.IsProcessExcluded(@"D:\Steam\dota2.exe", list), "Full path match without .exe in list");
             AssertFalse(GameGuard.IsProcessExcluded("explorer.exe", list), "Unlisted process should not match");
+        }
+
+        private static void Test_GameDetector_ParseSteamLibraryVdf_MultipleDrives()
+        {
+            string vdf = "\"libraryfolders\"\n{\n" +
+                         "  \"0\" { \"path\" \"C:\\\\Program Files (x86)\\\\Steam\" }\n" +
+                         "  \"1\" { \"path\" \"D:\\\\SteamLibrary\" }\n" +
+                         "  \"2\" { \"path\" \"E:\\\\Games\\\\Steam\" }\n" +
+                         "  \"3\" { \"path\" \"d:\\\\SteamLibrary\" }\n" +
+                         "}";
+            List<string> libs = GameDetector.ParseSteamLibraryPaths(vdf);
+            AssertEqual(3, libs.Count, "Should parse 3 unique Steam library folders");
+            AssertEqual(@"C:\Program Files (x86)\Steam", libs[0], "First library path");
+            AssertEqual(@"D:\SteamLibrary", libs[1], "Second library path");
+            AssertEqual(@"E:\Games\Steam", libs[2], "Third library path");
+        }
+
+        private static void Test_GameDetector_IsGameExecutablePath_DetectsGamesAndRejectsUtilities()
+        {
+            List<string> roots = new List<string> { @"F:\MyCustomLib\steamapps\common" };
+
+            AssertTrue(GameDetector.IsGameExecutablePath(@"D:\SteamLibrary\steamapps\common\Counter-Strike Global Offensive\game\bin\win64\cs2.exe", roots), "Steam CS2 should be detected");
+            AssertTrue(GameDetector.IsGameExecutablePath(@"C:\Program Files\Epic Games\Fortnite\FortniteGame\Binaries\Win64\FortniteClient-Win64-Shipping.exe", roots), "Epic game should be detected");
+            AssertTrue(GameDetector.IsGameExecutablePath(@"C:\Riot Games\VALORANT\live\VALORANT.exe", roots), "Riot game should be detected");
+            AssertTrue(GameDetector.IsGameExecutablePath(@"D:\Games\Witcher3\bin\x64\witcher3.exe", roots), "Generic Games folder should be detected");
+            AssertTrue(GameDetector.IsGameExecutablePath(@"F:\MyCustomLib\steamapps\common\Hades\x64\Hades.exe", roots), "Extra library root should be detected");
+
+            AssertFalse(GameDetector.IsGameExecutablePath(@"D:\SteamLibrary\steamapps\common\wallpaper_engine\wallpaper64.exe", roots), "Wallpaper Engine must NOT be detected as game");
+            AssertFalse(GameDetector.IsGameExecutablePath(@"D:\SteamLibrary\steamapps\common\Lossless Scaling\LosslessScaling.exe", roots), "Lossless Scaling must NOT be detected as game");
+            AssertFalse(GameDetector.IsGameExecutablePath(@"C:\Program Files (x86)\Steam\steam.exe", roots), "Steam client must NOT be detected as game");
+            AssertFalse(GameDetector.IsGameExecutablePath(@"C:\Program Files\Google\Chrome\Application\chrome.exe", roots), "Chrome must NOT be detected as game");
+            AssertFalse(GameDetector.IsGameExecutablePath(@"D:\Games\SomeGame\unins000.exe", roots), "Uninstaller must NOT be detected as game");
+            AssertFalse(GameDetector.IsGameExecutablePath(@"D:\Games\SomeGame\CrashReportClient.exe", roots), "Crash reporter must NOT be detected as game");
+        }
+
+        private static void Test_Settings_AutoExclusion_RespectsWhitelistOnRemoveAndManualReAdd()
+        {
+            AppSettings s = new AppSettings();
+            AssertTrue(s.AddAutoExclusion("cs2.exe"), "First auto-add should succeed");
+            AssertFalse(s.AddAutoExclusion("CS2.EXE"), "Duplicate auto-add should return false");
+            AssertTrue(s.RemoveExclusion("cs2.exe"), "Removing exclusion should succeed");
+            AssertEqual(0, s.ExcludedProcesses.Count, "Exclusion list should be empty after remove");
+            AssertEqual(1, s.AutoExcludedWhitelist.Count, "Removed game should enter AutoExcludedWhitelist");
+
+            AssertFalse(s.AddAutoExclusion("cs2.exe"), "Auto-detect must NOT re-add whitelisted game");
+
+            AssertTrue(s.AddManualExclusion("cs2.exe"), "Manual re-add should succeed");
+            AssertEqual(1, s.ExcludedProcesses.Count, "Manual re-add restores game to exclusions");
+            AssertEqual(0, s.AutoExcludedWhitelist.Count, "Manual re-add clears whitelist entry");
+        }
+
+        private static void Test_Settings_LegacyJsonMissingNewFields_DefaultsAutoDetectTrue()
+        {
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_legacy_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                // Simulates a v1.0 settings.json without AutoDetectGames or AutoExcludedWhitelist
+                string legacyJson = "{\"CursorStyle\":\"MacOS\",\"Enabled\":true,\"ExcludedProcesses\":[\"dota2.exe\"],\"MaxScale\":4.5,\"PauseInFullscreen\":true,\"Sensitivity\":6}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(legacyJson));
+
+                AppSettings loaded = AppSettings.Load(tempFile);
+                AssertTrue(loaded.AutoDetectGames, "Missing AutoDetectGames in legacy JSON must default to true");
+                AssertTrue(loaded.AutoExcludedWhitelist != null && loaded.AutoExcludedWhitelist.Count == 0, "Missing AutoExcludedWhitelist must default to empty list");
+                AssertEqual("MacOS", loaded.CursorStyle, "Existing CursorStyle preserved");
+                AssertEqual(6, loaded.Sensitivity, "Existing Sensitivity preserved");
+                AssertEqual(1, loaded.ExcludedProcesses.Count, "Existing ExcludedProcesses preserved");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        private static void Test_Settings_CursorStyle_SupportsSystemWindowsMacOS()
+        {
+            AssertEqual("System", AppSettings.NormalizeCursorStyle("system"), "Accepts System");
+            AssertEqual("Windows", AppSettings.NormalizeCursorStyle("windows"), "Accepts Windows");
+            AssertEqual("MacOS", AppSettings.NormalizeCursorStyle("MACOS"), "Accepts MacOS");
+            AssertEqual("Windows", AppSettings.NormalizeCursorStyle("unknown_style"), "Unknown falls back to Windows");
         }
     }
 }

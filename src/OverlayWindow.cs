@@ -41,7 +41,7 @@ namespace ShakeCursor
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
         }
 
-        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, string style)
+        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, string style, CapturedCursor captured)
         {
             if (_disposed || Handle == IntPtr.Zero)
             {
@@ -56,11 +56,37 @@ namespace ShakeCursor
             double actualHeight = baseHeight * safeScale;
             double maxHeight = baseHeight * safeMaxScale;
 
-            int pad = (int)Math.Ceiling(maxHeight * 0.22) + 18;
-            int requiredWidth = (int)Math.Ceiling(maxHeight * CursorRenderer.ArrowWidthRatio) + pad * 2;
-            int requiredHeight = (int)Math.Ceiling(maxHeight) + pad * 2;
+            bool useCaptured = string.Equals(style, "System", StringComparison.OrdinalIgnoreCase) &&
+                               captured != null &&
+                               captured.Image != null;
 
-            // Round up to multiples of 64px to avoid frequent bitmap reallocation
+            int shadowMargin = (int)Math.Ceiling(maxHeight * 0.22) + 18;
+            int padLeft;
+            int padTop;
+            int requiredWidth;
+            int requiredHeight;
+
+            if (useCaptured)
+            {
+                double maxW = maxHeight * captured.AspectRatio;
+                int leftExtent = (int)Math.Ceiling(maxW * captured.HotspotRatioX);
+                int rightExtent = (int)Math.Ceiling(maxW * (1.0 - captured.HotspotRatioX));
+                int topExtent = (int)Math.Ceiling(maxHeight * captured.HotspotRatioY);
+                int bottomExtent = (int)Math.Ceiling(maxHeight * (1.0 - captured.HotspotRatioY));
+
+                padLeft = leftExtent + shadowMargin;
+                padTop = topExtent + shadowMargin;
+                requiredWidth = padLeft + rightExtent + shadowMargin;
+                requiredHeight = padTop + bottomExtent + shadowMargin;
+            }
+            else
+            {
+                padLeft = shadowMargin;
+                padTop = shadowMargin;
+                requiredWidth = (int)Math.Ceiling(maxHeight * CursorRenderer.ArrowWidthRatio) + shadowMargin * 2;
+                requiredHeight = (int)Math.Ceiling(maxHeight) + shadowMargin * 2;
+            }
+
             int targetWidth = ((requiredWidth + 63) / 64) * 64;
             int targetHeight = ((requiredHeight + 63) / 64) * 64;
 
@@ -76,7 +102,15 @@ namespace ShakeCursor
             using (Graphics g = Graphics.FromImage(_cachedBitmap))
             {
                 g.Clear(Color.Transparent);
-                CursorRenderer.DrawArrow(g, pad, pad, (float)actualHeight, style);
+                if (useCaptured)
+                {
+                    CursorRenderer.DrawCapturedCursor(g, padLeft, padTop, (float)actualHeight, captured);
+                }
+                else
+                {
+                    string fallbackStyle = string.Equals(style, "MacOS", StringComparison.OrdinalIgnoreCase) ? "MacOS" : "Windows";
+                    CursorRenderer.DrawArrow(g, padLeft, padTop, (float)actualHeight, fallbackStyle);
+                }
             }
 
             IntPtr screenDc = IntPtr.Zero;
@@ -101,7 +135,7 @@ namespace ShakeCursor
                 hBitmap = _cachedBitmap.GetHbitmap(Color.FromArgb(0));
                 oldBitmap = NativeMethods.SelectObject(memDc, hBitmap);
 
-                NativeMethods.POINT dstPoint = new NativeMethods.POINT(cursorX - pad, cursorY - pad);
+                NativeMethods.POINT dstPoint = new NativeMethods.POINT(cursorX - padLeft, cursorY - padTop);
                 NativeMethods.SIZE size = new NativeMethods.SIZE(_cachedWidth, _cachedHeight);
                 NativeMethods.POINT srcPoint = new NativeMethods.POINT(0, 0);
 

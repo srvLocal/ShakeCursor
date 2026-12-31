@@ -81,6 +81,14 @@ namespace ShakeCursor
 
         public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor)
         {
+            string autoDetectedGameExe;
+            return ShouldSuppress(settings, ownProcessId, checkHiddenCursor, out autoDetectedGameExe);
+        }
+
+        public static bool ShouldSuppress(AppSettings settings, uint ownProcessId, bool checkHiddenCursor, out string autoDetectedGameExe)
+        {
+            autoDetectedGameExe = null;
+
             if (checkHiddenCursor && IsSystemCursorHidden())
             {
                 return true;
@@ -104,12 +112,30 @@ namespace ShakeCursor
                 return false;
             }
 
-            if (settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0 && pid != 0)
+            string exePath = null;
+            if (pid != 0 && ((settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0) || settings.AutoDetectGames))
             {
-                string exeName = TryGetProcessExecutableName(pid);
-                if (exeName != null && IsProcessExcluded(exeName, settings.ExcludedProcesses))
+                exePath = TryGetProcessExecutableName(pid);
+            }
+
+            if (exePath != null && settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0)
+            {
+                if (IsProcessExcluded(exePath, settings.ExcludedProcesses))
                 {
                     return true;
+                }
+            }
+
+            if (settings.AutoDetectGames && exePath != null)
+            {
+                if (!IsProcessExcluded(exePath, settings.AutoExcludedWhitelist))
+                {
+                    List<string> steamRoots = GameDetector.GetSteamLibraryRootsCached();
+                    if (GameDetector.IsGameExecutablePath(exePath, steamRoots))
+                    {
+                        autoDetectedGameExe = AppSettings.NormalizeProcessName(exePath);
+                        return true;
+                    }
                 }
             }
 
@@ -137,7 +163,6 @@ namespace ShakeCursor
                 int hr = NativeMethods.SHQueryUserNotificationState(out state);
                 if (hr == 0)
                 {
-                    // QUNS_BUSY = 2, QUNS_RUNNING_D3D_FULL_SCREEN = 3, QUNS_PRESENTATION_MODE = 4
                     return state == NativeMethods.QUNS_BUSY ||
                            state == NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN ||
                            state == NativeMethods.QUNS_PRESENTATION_MODE;

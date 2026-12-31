@@ -177,6 +177,7 @@ if ($Test) {
         (Join-Path $SrcDir 'AppSettings.cs'),
         (Join-Path $SrcDir 'ShakeDetector.cs'),
         (Join-Path $SrcDir 'AnimationStateMachine.cs'),
+        (Join-Path $SrcDir 'GameDetector.cs'),
         (Join-Path $SrcDir 'GameGuard.cs'),
         (Join-Path $SrcDir 'NativeMethods.cs'),
         (Join-Path $TestDir 'ShakeCursor.Tests.cs')

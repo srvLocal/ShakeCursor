@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
-using System.Text;
 using Microsoft.Win32;
 
 namespace ShakeCursor
@@ -24,6 +23,9 @@ namespace ShakeCursor
         public bool PauseInFullscreen { get; set; }
 
         [DataMember]
+        public bool AutoDetectGames { get; set; }
+
+        [DataMember]
         public int Sensitivity { get; set; }
 
         [DataMember]
@@ -35,15 +37,33 @@ namespace ShakeCursor
         [DataMember]
         public List<string> ExcludedProcesses { get; set; }
 
+        [DataMember]
+        public List<string> AutoExcludedWhitelist { get; set; }
+
         public AppSettings()
+        {
+            ApplyDefaults();
+        }
+
+        [OnDeserializing]
+        private void OnDeserializing(StreamingContext context)
+        {
+            // DataContractJsonSerializer skips constructors during deserialization.
+            // Pre-populate defaults so fields absent in v1.0 settings.json keep sane values.
+            ApplyDefaults();
+        }
+
+        private void ApplyDefaults()
         {
             Enabled = true;
             AutoStart = false;
             PauseInFullscreen = true;
+            AutoDetectGames = true;
             Sensitivity = 5;
             MaxScale = 4.0;
             CursorStyle = "Windows";
             ExcludedProcesses = new List<string>();
+            AutoExcludedWhitelist = new List<string>();
         }
 
         public void Normalize()
@@ -70,22 +90,33 @@ namespace ShakeCursor
                 MaxScale = 7.0;
             }
 
-            if (!string.Equals(CursorStyle, "MacOS", StringComparison.OrdinalIgnoreCase))
-            {
-                CursorStyle = "Windows";
-            }
-            else
-            {
-                CursorStyle = "MacOS";
-            }
+            CursorStyle = NormalizeCursorStyle(CursorStyle);
+            ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
+            AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
+        }
 
+        public static string NormalizeCursorStyle(string raw)
+        {
+            if (string.Equals(raw, "MacOS", StringComparison.OrdinalIgnoreCase))
+            {
+                return "MacOS";
+            }
+            if (string.Equals(raw, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                return "System";
+            }
+            return "Windows";
+        }
+
+        private static List<string> NormalizeProcessList(List<string> source)
+        {
             List<string> normalized = new List<string>();
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            if (ExcludedProcesses != null)
+            if (source != null)
             {
-                for (int i = 0; i < ExcludedProcesses.Count; i++)
+                for (int i = 0; i < source.Count; i++)
                 {
-                    string item = NormalizeProcessName(ExcludedProcesses[i]);
+                    string item = NormalizeProcessName(source[i]);
                     if (item.Length > 0 && seen.Add(item))
                     {
                         normalized.Add(item);
@@ -94,7 +125,118 @@ namespace ShakeCursor
             }
 
             normalized.Sort(StringComparer.OrdinalIgnoreCase);
-            ExcludedProcesses = normalized;
+            return normalized;
+        }
+
+        public bool AddManualExclusion(string rawName)
+        {
+            string normalized = NormalizeProcessName(rawName);
+            if (normalized.Length == 0)
+            {
+                return false;
+            }
+
+            bool changed = false;
+            if (AutoExcludedWhitelist != null)
+            {
+                changed = RemoveCaseInsensitive(AutoExcludedWhitelist, normalized) || changed;
+            }
+
+            if (ExcludedProcesses == null)
+            {
+                ExcludedProcesses = new List<string>();
+            }
+
+            if (!ContainsCaseInsensitive(ExcludedProcesses, normalized))
+            {
+                ExcludedProcesses.Add(normalized);
+                changed = true;
+            }
+
+            Normalize();
+            return changed;
+        }
+
+        public bool AddAutoExclusion(string rawName)
+        {
+            string normalized = NormalizeProcessName(rawName);
+            if (normalized.Length == 0)
+            {
+                return false;
+            }
+
+            if (ExcludedProcesses == null)
+            {
+                ExcludedProcesses = new List<string>();
+            }
+
+            if (ContainsCaseInsensitive(ExcludedProcesses, normalized))
+            {
+                return false;
+            }
+
+            if (AutoExcludedWhitelist != null && ContainsCaseInsensitive(AutoExcludedWhitelist, normalized))
+            {
+                return false;
+            }
+
+            ExcludedProcesses.Add(normalized);
+            Normalize();
+            return true;
+        }
+
+        public bool RemoveExclusion(string rawName)
+        {
+            string normalized = NormalizeProcessName(rawName);
+            if (normalized.Length == 0)
+            {
+                return false;
+            }
+
+            bool removed = false;
+            if (ExcludedProcesses != null)
+            {
+                removed = RemoveCaseInsensitive(ExcludedProcesses, normalized);
+            }
+
+            if (AutoExcludedWhitelist == null)
+            {
+                AutoExcludedWhitelist = new List<string>();
+            }
+
+            if (!ContainsCaseInsensitive(AutoExcludedWhitelist, normalized))
+            {
+                AutoExcludedWhitelist.Add(normalized);
+            }
+
+            Normalize();
+            return removed;
+        }
+
+        private static bool ContainsCaseInsensitive(List<string> list, string target)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i], target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static bool RemoveCaseInsensitive(List<string> list, string target)
+        {
+            bool removed = false;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(list[i], target, StringComparison.OrdinalIgnoreCase))
+                {
+                    list.RemoveAt(i);
+                    removed = true;
+                }
+            }
+            return removed;
         }
 
         public static string NormalizeProcessName(string raw)
@@ -136,10 +278,12 @@ namespace ShakeCursor
             copy.Enabled = Enabled;
             copy.AutoStart = AutoStart;
             copy.PauseInFullscreen = PauseInFullscreen;
+            copy.AutoDetectGames = AutoDetectGames;
             copy.Sensitivity = Sensitivity;
             copy.MaxScale = MaxScale;
             copy.CursorStyle = CursorStyle;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
+            copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.Normalize();
             return copy;
         }
