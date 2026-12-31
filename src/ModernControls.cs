@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -694,17 +695,161 @@ namespace ShakeCursor
 
     public sealed class CursorPreviewBanner : Control
     {
+        private enum PreviewAnimMode
+        {
+            None,
+            ScaleSmooth,
+            ShakeDemo,
+            HoldDemo,
+            RingPop
+        }
+
         private readonly ThemePalette _theme;
+        private readonly Timer _animTimer;
+        private readonly Stopwatch _clock;
         private string _title;
         private string _subtitle;
         private CapturedCursor _previewCursor;
+
+        private int _sensitivity = 5;
+        private double _maxScale = 4.0;
+        private double _holdDurationMs = 450.0;
+        private bool _showLocateRing;
+
+        private PreviewAnimMode _animMode = PreviewAnimMode.None;
+        private float _currentHeightPx = 31.2f;
+        private float _targetHeightPx = 31.2f;
+        private float _wiggleOffsetX;
+        private float _holdProgress = -1.0f;
+        private long _animStartMs;
+        private bool _shakePopTriggered;
+        private bool _demoWithWiggle;
+        private long _pulseStartMs = -1;
+        private double _pulseProgress = 1.0;
+        private long _lastScalePulseMs = -1000;
+        private bool _stageHovered;
+
+        public static float MapScaleToHeightPx(double maxScale)
+        {
+            double clamped = maxScale;
+            if (double.IsNaN(clamped) || double.IsInfinity(clamped)) clamped = 4.0;
+            if (clamped < 2.0) clamped = 2.0;
+            if (clamped > 7.0) clamped = 7.0;
+            return (float)(20.0 + ((clamped - 2.0) / 5.0) * 28.0);
+        }
 
         public void UpdatePreview(string title, string subtitle, CapturedCursor previewCursor)
         {
             _title = title;
             _subtitle = subtitle;
             _previewCursor = previewCursor;
+            if (Visible && _previewCursor != null && _previewCursor.IsAnimated)
+            {
+                EnsureTimerRunning();
+            }
             Invalidate();
+        }
+
+        public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing)
+        {
+            _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
+            _maxScale = maxScale;
+            _holdDurationMs = Math.Max(150.0, Math.Min(2000.0, holdDurationMs));
+            _showLocateRing = showLocateRing;
+
+            _targetHeightPx = MapScaleToHeightPx(_maxScale);
+            _currentHeightPx = _targetHeightPx;
+            _animMode = PreviewAnimMode.None;
+            _wiggleOffsetX = 0.0f;
+            _holdProgress = -1.0f;
+            _pulseStartMs = -1;
+            _pulseProgress = 1.0;
+            Invalidate();
+        }
+
+        public void OnMaxScalePreview(double maxScale)
+        {
+            _maxScale = maxScale;
+            _targetHeightPx = MapScaleToHeightPx(_maxScale);
+            _animMode = PreviewAnimMode.ScaleSmooth;
+            _wiggleOffsetX = 0.0f;
+            _holdProgress = -1.0f;
+
+            long now = _clock.ElapsedMilliseconds;
+            if (_showLocateRing && (now - _lastScalePulseMs) >= 320)
+            {
+                _pulseStartMs = now;
+                _pulseProgress = 0.0;
+                _lastScalePulseMs = now;
+            }
+
+            EnsureTimerRunning();
+            Invalidate();
+        }
+
+        public void OnSensitivityPreview(int sensitivity)
+        {
+            _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
+            _animMode = PreviewAnimMode.ShakeDemo;
+            _animStartMs = _clock.ElapsedMilliseconds;
+            _shakePopTriggered = false;
+            _holdProgress = -1.0f;
+            EnsureTimerRunning();
+        }
+
+        public void OnHoldPresetPreview(double holdDurationMs)
+        {
+            _holdDurationMs = Math.Max(150.0, Math.Min(2000.0, holdDurationMs));
+            _animMode = PreviewAnimMode.HoldDemo;
+            _demoWithWiggle = false;
+            _animStartMs = _clock.ElapsedMilliseconds;
+            _wiggleOffsetX = 0.0f;
+            _holdProgress = -1.0f;
+            if (_showLocateRing)
+            {
+                _pulseStartMs = _animStartMs;
+                _pulseProgress = 0.0;
+            }
+            EnsureTimerRunning();
+        }
+
+        public void OnLocateRingPreview(bool enabled)
+        {
+            _showLocateRing = enabled;
+            if (enabled)
+            {
+                _animMode = PreviewAnimMode.RingPop;
+                _animStartMs = _clock.ElapsedMilliseconds;
+                _pulseStartMs = _animStartMs;
+                _pulseProgress = 0.0;
+                _wiggleOffsetX = 0.0f;
+                _holdProgress = -1.0f;
+                EnsureTimerRunning();
+            }
+            else
+            {
+                _pulseStartMs = -1;
+                _pulseProgress = 1.0;
+                Invalidate();
+            }
+        }
+
+        public void PlayFullDemo()
+        {
+            _animMode = PreviewAnimMode.HoldDemo;
+            _demoWithWiggle = true;
+            _animStartMs = _clock.ElapsedMilliseconds;
+            _holdProgress = -1.0f;
+            _shakePopTriggered = false;
+            EnsureTimerRunning();
+        }
+
+        private void EnsureTimerRunning()
+        {
+            if (Visible && !IsDisposed && !_animTimer.Enabled)
+            {
+                _animTimer.Start();
+            }
         }
 
         public CursorPreviewBanner(ThemePalette theme)
@@ -712,11 +857,263 @@ namespace ShakeCursor
             _theme = theme;
             _title = "Авторежим";
             _subtitle = string.Empty;
+            _clock = Stopwatch.StartNew();
+            _animTimer = new Timer();
+            _animTimer.Interval = 16;
+            _animTimer.Tick += OnAnimTick;
 
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Size = new Size(468, 60);
+            Size = new Size(468, 74);
             BackColor = theme.CardBg;
+        }
+
+        private RectangleF GetStageRect()
+        {
+            float stageSize = Height - 14.0f;
+            return new RectangleF(8.0f, 7.0f, stageSize, stageSize);
+        }
+
+        private void OnAnimTick(object sender, EventArgs e)
+        {
+            if (!Visible || IsDisposed)
+            {
+                _animTimer.Stop();
+                return;
+            }
+
+            long nowMs = _clock.ElapsedMilliseconds;
+
+            if (_pulseStartMs >= 0)
+            {
+                _pulseProgress = Math.Min(1.0, (nowMs - _pulseStartMs) / 360.0);
+                if (_pulseProgress >= 1.0)
+                {
+                    _pulseStartMs = -1;
+                }
+            }
+
+            if (_animMode == PreviewAnimMode.ScaleSmooth)
+            {
+                float diff = _targetHeightPx - _currentHeightPx;
+                if (Math.Abs(diff) < 0.15f)
+                {
+                    _currentHeightPx = _targetHeightPx;
+                    _animMode = PreviewAnimMode.None;
+                }
+                else
+                {
+                    _currentHeightPx += diff * 0.34f;
+                }
+            }
+            else if (_animMode == PreviewAnimMode.ShakeDemo)
+            {
+                double elapsed = Math.Max(0.0, nowMs - _animStartMs);
+                double sensNorm = (_sensitivity - 1) / 9.0;
+
+                if (elapsed <= 280.0)
+                {
+                    double wt = elapsed / 280.0;
+                    double amp = 9.0 - sensNorm * 5.0;
+                    double cycles = 1.75 + sensNorm * 1.45;
+                    _wiggleOffsetX = (float)(Math.Sin(wt * Math.PI * 2.0 * cycles) * Math.Sin(wt * Math.PI) * amp);
+                }
+                else
+                {
+                    _wiggleOffsetX = 0.0f;
+                }
+
+                double triggerMs = 155.0 - sensNorm * 105.0;
+                float compactH = Math.Max(14.0f, _targetHeightPx * 0.52f);
+                if (elapsed < triggerMs)
+                {
+                    _currentHeightPx += (compactH - _currentHeightPx) * 0.28f;
+                }
+                else
+                {
+                    if (!_shakePopTriggered)
+                    {
+                        _shakePopTriggered = true;
+                        if (_showLocateRing)
+                        {
+                            _pulseStartMs = nowMs;
+                            _pulseProgress = 0.0;
+                        }
+                    }
+
+                    double popElapsed = elapsed - triggerMs;
+                    if (popElapsed < 170.0)
+                    {
+                        double pt = popElapsed / 170.0;
+                        double eased = 1.0 - Math.Pow(1.0 - pt, 3.0);
+                        double overshoot = Math.Sin(pt * Math.PI) * 0.06 * _targetHeightPx;
+                        _currentHeightPx = (float)(compactH + (_targetHeightPx - compactH) * eased + overshoot);
+                    }
+                    else
+                    {
+                        _currentHeightPx += (_targetHeightPx - _currentHeightPx) * 0.3f;
+                    }
+                }
+
+                if (elapsed >= 560.0)
+                {
+                    _wiggleOffsetX = 0.0f;
+                    _currentHeightPx = _targetHeightPx;
+                    _animMode = PreviewAnimMode.None;
+                }
+            }
+            else if (_animMode == PreviewAnimMode.HoldDemo)
+            {
+                double elapsed = Math.Max(0.0, nowMs - _animStartMs);
+                double preWiggleMs = _demoWithWiggle ? 180.0 : 0.0;
+                const float baseH = 13.5f;
+                const double growMs = 120.0;
+                const double shrinkMs = 220.0;
+                const double pauseMs = 220.0;
+                const double restoreMs = 200.0;
+
+                if (elapsed < preWiggleMs)
+                {
+                    double wt = elapsed / preWiggleMs;
+                    _wiggleOffsetX = (float)(Math.Sin(wt * Math.PI * 4.5) * Math.Sin(wt * Math.PI) * 5.5);
+                    _currentHeightPx = baseH;
+                    _holdProgress = -1.0f;
+                }
+                else
+                {
+                    _wiggleOffsetX = 0.0f;
+                    double t0 = elapsed - preWiggleMs;
+                    if (_demoWithWiggle && !_shakePopTriggered)
+                    {
+                        _shakePopTriggered = true;
+                        if (_showLocateRing)
+                        {
+                            _pulseStartMs = nowMs;
+                            _pulseProgress = 0.0;
+                        }
+                    }
+
+                    if (t0 < growMs)
+                    {
+                        double u = t0 / growMs;
+                        double eased = 1.0 - Math.Pow(1.0 - u, 3.0);
+                        _currentHeightPx = (float)(baseH + (_targetHeightPx - baseH) * eased);
+                        _holdProgress = -1.0f;
+                    }
+                    else if (t0 < growMs + _holdDurationMs)
+                    {
+                        double ht = (t0 - growMs) / _holdDurationMs;
+                        _currentHeightPx = _targetHeightPx;
+                        _holdProgress = (float)Math.Max(0.0, Math.Min(1.0, 1.0 - ht));
+                    }
+                    else if (t0 < growMs + _holdDurationMs + shrinkMs)
+                    {
+                        double u = (t0 - growMs - _holdDurationMs) / shrinkMs;
+                        double eased = (u < 0.5)
+                            ? (4.0 * u * u * u)
+                            : (1.0 - Math.Pow(-2.0 * u + 2.0, 3.0) / 2.0);
+                        _currentHeightPx = (float)(_targetHeightPx + (baseH - _targetHeightPx) * eased);
+                        _holdProgress = -1.0f;
+                    }
+                    else if (t0 < growMs + _holdDurationMs + shrinkMs + pauseMs)
+                    {
+                        _currentHeightPx = baseH;
+                        _holdProgress = -1.0f;
+                    }
+                    else if (t0 < growMs + _holdDurationMs + shrinkMs + pauseMs + restoreMs)
+                    {
+                        double u = (t0 - growMs - _holdDurationMs - shrinkMs - pauseMs) / restoreMs;
+                        double eased = 1.0 - Math.Pow(1.0 - u, 3.0);
+                        _currentHeightPx = (float)(baseH + (_targetHeightPx - baseH) * eased);
+                        _holdProgress = -1.0f;
+                    }
+                    else
+                    {
+                        _currentHeightPx = _targetHeightPx;
+                        _holdProgress = -1.0f;
+                        _animMode = PreviewAnimMode.None;
+                    }
+                }
+            }
+            else if (_animMode == PreviewAnimMode.RingPop)
+            {
+                double elapsed = Math.Max(0.0, nowMs - _animStartMs);
+                double u = Math.Min(1.0, elapsed / 360.0);
+                _currentHeightPx = _targetHeightPx * (1.0f + 0.08f * (float)Math.Sin(u * Math.PI));
+                if (u >= 1.0)
+                {
+                    _currentHeightPx = _targetHeightPx;
+                    _animMode = PreviewAnimMode.None;
+                }
+            }
+
+            if (_animMode == PreviewAnimMode.None && _pulseStartMs < 0 && !(_previewCursor != null && _previewCursor.IsAnimated))
+            {
+                _animTimer.Stop();
+            }
+
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            bool hovered = GetStageRect().Contains(e.X, e.Y);
+            if (hovered != _stageHovered)
+            {
+                _stageHovered = hovered;
+                Cursor = _stageHovered ? Cursors.Hand : Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_stageHovered)
+            {
+                _stageHovered = false;
+                Cursor = Cursors.Default;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left && GetStageRect().Contains(e.X, e.Y))
+            {
+                PlayFullDemo();
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            if (!Visible)
+            {
+                _animTimer.Stop();
+                _animMode = PreviewAnimMode.None;
+                _wiggleOffsetX = 0.0f;
+                _holdProgress = -1.0f;
+                _pulseStartMs = -1;
+                _pulseProgress = 1.0;
+                _currentHeightPx = _targetHeightPx;
+            }
+            else if (_previewCursor != null && _previewCursor.IsAnimated)
+            {
+                EnsureTimerRunning();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _animTimer.Stop();
+                _animTimer.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -742,8 +1139,7 @@ namespace ShakeCursor
                 }
             }
 
-            float stageSize = Height - 14.0f;
-            RectangleF stage = new RectangleF(8.0f, 7.0f, stageSize, stageSize);
+            RectangleF stage = GetStageRect();
             using (GraphicsPath stagePath = ThemePalette.CreateRoundedRectPath(stage.X, stage.Y, stage.Width, stage.Height, 7.0f))
             {
                 using (SolidBrush stageFill = new SolidBrush(_theme.PreviewBg))
@@ -753,9 +1149,9 @@ namespace ShakeCursor
 
                 using (SolidBrush dot = new SolidBrush(_theme.PreviewGridDot))
                 {
-                    for (float dx = stage.X + 8; dx < stage.Right - 4; dx += 11)
+                    for (float dx = stage.X + 9; dx < stage.Right - 4; dx += 12)
                     {
-                        for (float dy = stage.Y + 8; dy < stage.Bottom - 4; dy += 11)
+                        for (float dy = stage.Y + 9; dy < stage.Bottom - 4; dy += 12)
                         {
                             g.FillEllipse(dot, dx, dy, 1.7f, 1.7f);
                         }
@@ -765,24 +1161,84 @@ namespace ShakeCursor
                 GraphicsState clipState = g.Save();
                 g.SetClip(stagePath);
 
+                float stageCenterX = stage.Left + stage.Width * 0.5f;
+                float stageCenterY = stage.Top + stage.Height * 0.5f;
+
+                if (_pulseProgress < 1.0)
+                {
+                    double t = Math.Max(0.0, Math.Min(1.0, _pulseProgress));
+                    double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+                    float maxR = stage.Width * 0.44f;
+                    float r = (float)(6.0 + (maxR - 6.0) * eased);
+                    int alpha = (int)Math.Round(210.0 * (1.0 - t) * (1.0 - t * 0.35));
+                    if (alpha > 2)
+                    {
+                        float strokeW = (float)Math.Max(1.1, 2.3 * (1.0 - t * 0.5));
+                        float ringCx = stageCenterX + _wiggleOffsetX;
+                        RectangleF ringRect = new RectangleF(ringCx - r, stageCenterY - r, r * 2.0f, r * 2.0f);
+                        using (Pen glowPen = new Pen(Color.FromArgb(alpha / 3, _theme.Accent), strokeW * 2.3f))
+                        {
+                            g.DrawEllipse(glowPen, ringRect);
+                        }
+                        using (Pen mainPen = new Pen(Color.FromArgb(alpha, _theme.Accent), strokeW))
+                        {
+                            g.DrawEllipse(mainPen, ringRect);
+                        }
+                    }
+                }
+
+                float clampedH = Math.Min(Math.Max(10.0f, _currentHeightPx), stage.Height - 8.0f);
                 if (_previewCursor != null && _previewCursor.Image != null)
                 {
-                    float h = 29.0f;
-                    float cx = stage.Left + stage.Width / 2.0f;
-                    float cy = stage.Top + stage.Height / 2.0f - h * 0.45f + h * _previewCursor.HotspotRatioY;
-                    CursorRenderer.DrawCapturedCursor(g, cx, cy, h, _previewCursor);
+                    CursorFrame frame = _previewCursor.IsAnimated
+                        ? _previewCursor.GetFrameAt(_clock.ElapsedMilliseconds)
+                        : _previewCursor.PrimaryFrame;
+                    if (frame != null && frame.Image != null)
+                    {
+                        float maxFit = stage.Width - 10.0f;
+                        float drawH = clampedH;
+                        float drawW = drawH * frame.AspectRatio;
+                        if (drawW > maxFit)
+                        {
+                            drawW = maxFit;
+                            drawH = drawW / Math.Max(0.05f, frame.AspectRatio);
+                        }
+                        if (drawH > maxFit)
+                        {
+                            drawH = maxFit;
+                            drawW = drawH * frame.AspectRatio;
+                        }
+                        float hotspotX = stageCenterX + _wiggleOffsetX - drawW * 0.5f + drawW * frame.HotspotRatioX;
+                        float hotspotY = stageCenterY - drawH * 0.5f + drawH * frame.HotspotRatioY;
+                        CursorRenderer.DrawCapturedCursor(g, hotspotX, hotspotY, drawH, frame);
+                    }
                 }
                 else
                 {
-                    float h = 29.0f;
-                    float ox = stage.Left + (stage.Width - h * 0.56f) / 2.0f;
-                    float oy = stage.Top + (stage.Height - h) / 2.0f + 1.0f;
-                    CursorRenderer.DrawArrow(g, ox, oy, h, "Windows");
+                    float drawH = Math.Min(Math.Max(10.0f, _currentHeightPx), stage.Height - 10.0f);
+                    float ox = stageCenterX + _wiggleOffsetX - drawH * 0.28f;
+                    float oy = stageCenterY - drawH * 0.48f;
+                    CursorRenderer.DrawArrow(g, ox, oy, drawH, "Windows");
+                }
+
+                if (_holdProgress >= 0.0f)
+                {
+                    float barW = stage.Width * Math.Max(0.0f, Math.Min(1.0f, _holdProgress));
+                    if (barW > 0.5f)
+                    {
+                        using (SolidBrush barBrush = new SolidBrush(Color.FromArgb(215, _theme.Accent)))
+                        {
+                            g.FillRectangle(barBrush, stage.X, stage.Bottom - 2.5f, barW, 2.5f);
+                        }
+                    }
                 }
 
                 g.Restore(clipState);
 
-                using (Pen stageBorder = new Pen(_theme.CardBorder, 1.0f))
+                Color stageBorderColor = _stageHovered
+                    ? (_theme.IsDark ? Color.FromArgb(88, 92, 112) : Color.FromArgb(180, 188, 206))
+                    : _theme.CardBorder;
+                using (Pen stageBorder = new Pen(stageBorderColor, 1.0f))
                 {
                     g.DrawPath(stageBorder, stagePath);
                 }
@@ -793,7 +1249,7 @@ namespace ShakeCursor
 
             using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
             {
-                Rectangle titleRect = new Rectangle(textX, 11, textW, 20);
+                Rectangle titleRect = new Rectangle(textX, 17, textW, 20);
                 TextRenderer.DrawText(
                     g,
                     _title,
@@ -805,7 +1261,7 @@ namespace ShakeCursor
 
             using (Font subFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
             {
-                Rectangle subRect = new Rectangle(textX, 30, textW, 18);
+                Rectangle subRect = new Rectangle(textX, 37, textW, 18);
                 TextRenderer.DrawText(
                     g,
                     _subtitle,

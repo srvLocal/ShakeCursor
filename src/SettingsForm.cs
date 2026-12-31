@@ -385,6 +385,7 @@ namespace ShakeCursor
                 Localizer.T("general.ring.sub"),
                 gy,
                 false);
+            _tglLocateRing.CheckedChanged += OnLocateRingToggled;
 
             Controls.Add(cardGeneral);
             y += cardGeneral.Height + 12;
@@ -393,16 +394,16 @@ namespace ShakeCursor
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             _cardAppearance = cardAppearance;
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 198);
+            cardAppearance.Size = new Size(cardW, 212);
 
             AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 11);
 
             _cursorBanner = new CursorPreviewBanner(_theme);
             _cursorBanner.Location = new Point(16, 34);
-            _cursorBanner.Size = new Size(cardW - 32, 60);
+            _cursorBanner.Size = new Size(cardW - 32, 74);
             cardAppearance.Controls.Add(_cursorBanner);
 
-            int row1Y = 106;
+            int row1Y = 120;
             Label lblSens = new Label();
             lblSens.Text = Localizer.T("slider.sensitivity");
             lblSens.ForeColor = _theme.TextPrimary;
@@ -424,7 +425,7 @@ namespace ShakeCursor
             _lblSensBadge.Size = new Size(cardW - 416, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 134;
+            int row2Y = 148;
             Label lblScale = new Label();
             lblScale.Text = Localizer.T("slider.maxscale");
             lblScale.ForeColor = _theme.TextPrimary;
@@ -446,7 +447,7 @@ namespace ShakeCursor
             _lblScaleBadge.Size = new Size(cardW - 416, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row3Y = 161;
+            int row3Y = 175;
             Label lblHold = new Label();
             lblHold.Text = Localizer.T("slider.hold");
             lblHold.ForeColor = _theme.TextPrimary;
@@ -460,7 +461,7 @@ namespace ShakeCursor
             _segHoldPreset.SetOptions(
                 new string[] { "Fast", "Mac", "Long" },
                 new string[] { Localizer.T("hold.fast"), Localizer.T("hold.mac"), Localizer.T("hold.long") });
-            _segHoldPreset.SelectedKeyChanged += OnControlChanged;
+            _segHoldPreset.SelectedKeyChanged += OnHoldPresetChanged;
 
             cardAppearance.Controls.Add(lblSens);
             cardAppearance.Controls.Add(_sliderSensitivity);
@@ -644,6 +645,12 @@ namespace ShakeCursor
                 _sliderMaxScale.Value = scaleTick;
                 UpdateMaxScaleBadge(scaleTick / 2.0);
 
+                _cursorBanner.SyncParametersSilently(
+                    _settings.Sensitivity,
+                    _settings.MaxScale,
+                    AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset),
+                    _settings.ShowLocateRing);
+
                 RefreshExclusionsList();
             }
             finally
@@ -675,12 +682,37 @@ namespace ShakeCursor
         {
             UpdateSensitivityBadge(_sliderSensitivity.Value);
             OnControlChanged(sender, e);
+            if (!_loading)
+            {
+                _cursorBanner.OnSensitivityPreview(_sliderSensitivity.Value);
+            }
         }
 
         private void OnMaxScaleChanged(object sender, EventArgs e)
         {
             UpdateMaxScaleBadge(_sliderMaxScale.Value / 2.0);
             OnControlChanged(sender, e);
+            if (!_loading)
+            {
+                _cursorBanner.OnMaxScalePreview(_sliderMaxScale.Value / 2.0);
+            }
+        }
+
+        private void OnHoldPresetChanged(object sender, EventArgs e)
+        {
+            OnControlChanged(sender, e);
+            if (!_loading)
+            {
+                _cursorBanner.OnHoldPresetPreview(AppSettings.GetHoldDurationMs(_segHoldPreset.SelectedKey));
+            }
+        }
+
+        private void OnLocateRingToggled(object sender, EventArgs e)
+        {
+            if (!_loading)
+            {
+                _cursorBanner.OnLocateRingPreview(_tglLocateRing.Checked);
+            }
         }
 
         private void OnControlChanged(object sender, EventArgs e)
