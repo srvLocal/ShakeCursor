@@ -17,6 +17,7 @@ namespace ShakeCursor
         private long _lastSampleMs;
         private bool _mouseRegistered;
         private bool _keyboardRegistered;
+        private bool _clickMonitoringEnabled;
         private bool _hotkeysRegistered;
         private bool _disposed;
 
@@ -24,6 +25,7 @@ namespace ShakeCursor
         private int _rawBufferSize;
 
         public event Action<int, int, long> MouseSampled;
+        public event Action<int, int, bool, long> MouseClickDetected;
         public event Action<int, bool, long> KeyEventReceived;
         public event Action<int> MonitorTeleportRequested;
         public event Action ShowSettingsRequested;
@@ -69,6 +71,11 @@ namespace ShakeCursor
                 rid,
                 (uint)rid.Length,
                 (uint)Marshal.SizeOf(typeof(NativeMethods.RAWINPUTDEVICE)));
+        }
+
+        public void SetClickMonitoring(bool enabled)
+        {
+            _clickMonitoringEnabled = enabled;
         }
 
         public void SetKeyboardMonitoring(bool enabled)
@@ -178,7 +185,7 @@ namespace ShakeCursor
             }
         }
 
-        private bool TryProcessKeyboardInput(IntPtr lParam, long nowMs)
+        private bool ProcessRawInput(IntPtr lParam, long nowMs)
         {
             uint headerSize = (uint)Marshal.SizeOf(typeof(NativeMethods.RAWINPUTHEADER));
             uint size = (uint)_rawBufferSize;
@@ -193,23 +200,48 @@ namespace ShakeCursor
                 _rawBuffer,
                 typeof(NativeMethods.RAWINPUTHEADER));
 
-            if (header.dwType != NativeMethods.RIM_TYPEKEYBOARD)
+            if (header.dwType == NativeMethods.RIM_TYPEKEYBOARD)
             {
-                return false;
+                if (_keyboardRegistered)
+                {
+                    NativeMethods.RAWINPUT_KEYBOARD kbd = (NativeMethods.RAWINPUT_KEYBOARD)Marshal.PtrToStructure(
+                        _rawBuffer,
+                        typeof(NativeMethods.RAWINPUT_KEYBOARD));
+
+                    bool isKeyUp = (kbd.keyboard.Flags & NativeMethods.RI_KEY_BREAK) != 0;
+                    Action<int, bool, long> handler = KeyEventReceived;
+                    if (handler != null)
+                    {
+                        handler(kbd.keyboard.VKey, isKeyUp, nowMs);
+                    }
+                }
+                return true;
             }
 
-            NativeMethods.RAWINPUT_KEYBOARD kbd = (NativeMethods.RAWINPUT_KEYBOARD)Marshal.PtrToStructure(
-                _rawBuffer,
-                typeof(NativeMethods.RAWINPUT_KEYBOARD));
-
-            bool isKeyUp = (kbd.keyboard.Flags & NativeMethods.RI_KEY_BREAK) != 0;
-            Action<int, bool, long> handler = KeyEventReceived;
-            if (handler != null)
+            if (header.dwType == NativeMethods.RIM_TYPEMOUSE && _clickMonitoringEnabled)
             {
-                handler(kbd.keyboard.VKey, isKeyUp, nowMs);
+                NativeMethods.RAWINPUT_MOUSE mouse = (NativeMethods.RAWINPUT_MOUSE)Marshal.PtrToStructure(
+                    _rawBuffer,
+                    typeof(NativeMethods.RAWINPUT_MOUSE));
+
+                ushort flags = mouse.mouse.usButtonFlags;
+                bool leftDown = (flags & NativeMethods.RI_MOUSE_LEFT_BUTTON_DOWN) != 0;
+                bool rightDown = (flags & NativeMethods.RI_MOUSE_RIGHT_BUTTON_DOWN) != 0;
+                if (leftDown || rightDown)
+                {
+                    NativeMethods.POINT pt;
+                    if (NativeMethods.GetCursorPos(out pt))
+                    {
+                        Action<int, int, bool, long> clickHandler = MouseClickDetected;
+                        if (clickHandler != null)
+                        {
+                            clickHandler(pt.X, pt.Y, rightDown && !leftDown, nowMs);
+                        }
+                    }
+                }
             }
 
-            return true;
+            return false;
         }
 
         protected override void WndProc(ref Message m)
@@ -217,7 +249,7 @@ namespace ShakeCursor
             if (m.Msg == NativeMethods.WM_INPUT)
             {
                 long nowMs = _clock.ElapsedMilliseconds;
-                bool handledAsKeyboard = _keyboardRegistered && TryProcessKeyboardInput(m.LParam, nowMs);
+                bool handledAsKeyboard = (_keyboardRegistered || _clickMonitoringEnabled) && ProcessRawInput(m.LParam, nowMs);
 
                 if (!handledAsKeyboard && (nowMs - _lastSampleMs) >= MinSampleIntervalMs)
                 {

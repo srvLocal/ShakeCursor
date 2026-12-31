@@ -49,8 +49,11 @@ namespace ShakeCursor
         public const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
         public const ushort HID_USAGE_GENERIC_KEYBOARD = 0x06;
         public const uint RID_INPUT = 0x10000003;
+        public const uint RIM_TYPEMOUSE = 0;
         public const uint RIM_TYPEKEYBOARD = 1;
         public const ushort RI_KEY_BREAK = 0x0001;
+        public const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
+        public const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
 
         public const int CURSOR_SHOWING = 0x00000001;
 
@@ -192,6 +195,32 @@ namespace ShakeCursor
         {
             public RAWINPUTHEADER header;
             public RAWKEYBOARD keyboard;
+        }
+
+        [StructLayout(LayoutKind.Explicit, Size = 24)]
+        public struct RAWMOUSE
+        {
+            [FieldOffset(0)]
+            public ushort usFlags;
+            [FieldOffset(4)]
+            public ushort usButtonFlags;
+            [FieldOffset(6)]
+            public ushort usButtonData;
+            [FieldOffset(8)]
+            public uint ulRawButtons;
+            [FieldOffset(12)]
+            public int lLastX;
+            [FieldOffset(16)]
+            public int lLastY;
+            [FieldOffset(20)]
+            public uint ulExtraInformation;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RAWINPUT_MOUSE
+        {
+            public RAWINPUTHEADER header;
+            public RAWMOUSE mouse;
         }
 
         public delegate bool MonitorEnumProc(IntPtr hMonitor, IntPtr hdcMonitor, ref RECT lprcMonitor, IntPtr dwData);

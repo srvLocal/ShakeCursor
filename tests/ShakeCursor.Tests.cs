@@ -58,6 +58,10 @@ namespace ShakeCursor.Tests
             Run("Test_UpdateChecker_VersionComparisonAndJsonParsing", Test_UpdateChecker_VersionComparisonAndJsonParsing);
             Run("Test_UpdateChecker_ExtractAssetDownloadUrl_SetupPortableAndFallback", Test_UpdateChecker_ExtractAssetDownloadUrl_SetupPortableAndFallback);
             Run("Test_AppSettings_IsPortableMode_DetectsFlagFile", Test_AppSettings_IsPortableMode_DetectsFlagFile);
+            Run("Test_AppSettings_V16RingColorAndClickHighlight_LegacyMigration", Test_AppSettings_V16RingColorAndClickHighlight_LegacyMigration);
+            Run("Test_AppSettings_ExportImportAndReset_ValidatesBadJson", Test_AppSettings_ExportImportAndReset_ValidatesBadJson);
+            Run("Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast", Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast);
+            Run("Test_RawMouseStruct_X64LayoutOffsets", Test_RawMouseStruct_X64LayoutOffsets);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -960,6 +964,109 @@ namespace ShakeCursor.Tests
                     Directory.Delete(tempDir, true);
                 }
             }
+        }
+
+        private static void Test_AppSettings_V16RingColorAndClickHighlight_LegacyMigration()
+        {
+            AssertEqual("Sapphire", AppSettings.NormalizeRingColorPreset(null), "Null preset -> Sapphire");
+            AssertEqual("Emerald", AppSettings.NormalizeRingColorPreset("emerald"), "Case-insensitive Emerald");
+            AssertEqual("Sapphire", AppSettings.NormalizeRingColorPreset("neon-pink"), "Unknown preset -> Sapphire");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v15_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string v15Json = "{\"AutoDetectGames\":true,\"Enabled\":true,\"MaxScale\":3.5,\"Sensitivity\":7,\"ShowLocateRing\":true}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(v15Json));
+
+                AppSettings loaded = AppSettings.Load(tempFile);
+                AssertFalse(loaded.ClickHighlight, "Legacy v1.5 JSON defaults ClickHighlight to false");
+                AssertEqual("Sapphire", loaded.RingColorPreset, "Legacy v1.5 JSON defaults RingColorPreset to Sapphire");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        private static void Test_AppSettings_ExportImportAndReset_ValidatesBadJson()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "shakecursor_prof_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string goodPath = Path.Combine(tempDir, "exported.json");
+            string badPath = Path.Combine(tempDir, "bad.json");
+            string foreignPath = Path.Combine(tempDir, "foreign.json");
+            try
+            {
+                AppSettings s = new AppSettings();
+                s.Sensitivity = 9;
+                s.MaxScale = 5.5;
+                s.ClickHighlight = true;
+                s.RingColorPreset = "Emerald";
+                s.HoldDurationPreset = "Long";
+
+                AppSettings.Export(s, goodPath);
+
+                AppSettings imported;
+                string err;
+                AssertTrue(AppSettings.TryImport(goodPath, out imported, out err), "Valid export imports cleanly");
+                AssertEqual(9, imported.Sensitivity, "Imported Sensitivity preserved");
+                AssertEqual(5.5, imported.MaxScale, "Imported MaxScale preserved");
+                AssertTrue(imported.ClickHighlight, "Imported ClickHighlight preserved");
+                AssertEqual("Emerald", imported.RingColorPreset, "Imported RingColorPreset preserved");
+                AssertEqual("Long", imported.HoldDurationPreset, "Imported HoldDurationPreset preserved");
+
+                imported.ResetToDefaults();
+                AssertEqual(5, imported.Sensitivity, "Reset restores Sensitivity 5");
+                AssertFalse(imported.ClickHighlight, "Reset restores ClickHighlight false");
+                AssertEqual("Sapphire", imported.RingColorPreset, "Reset restores RingColorPreset Sapphire");
+
+                File.WriteAllText(badPath, "not json at all");
+                AssertFalse(AppSettings.TryImport(badPath, out imported, out err), "Garbage file rejected");
+
+                File.WriteAllText(foreignPath, "{\"hello\":\"world\"}");
+                AssertFalse(AppSettings.TryImport(foreignPath, out imported, out err), "Unrelated JSON rejected");
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, true);
+                }
+            }
+        }
+
+        private static void Test_ThemePalette_ResolveRingColor_AllPresetsAndRightClickContrast()
+        {
+            ThemePalette dark = ThemePalette.CreateDark();
+            Color sap = ThemePalette.ResolveRingColor("Sapphire", dark);
+            Color wht = ThemePalette.ResolveRingColor("White", dark);
+            Color emr = ThemePalette.ResolveRingColor("Emerald", dark);
+            Color amb = ThemePalette.ResolveRingColor("Amber", dark);
+
+            AssertEqual(dark.Accent.ToArgb(), sap.ToArgb(), "Sapphire matches theme accent");
+            AssertTrue(wht.R > 230 && wht.G > 230 && wht.B > 230, "White preset is bright white");
+            AssertTrue(emr.G > emr.R + 60, "Emerald preset is distinctly green");
+            AssertTrue(amb.R > 220 && amb.G > 120 && amb.B < 60, "Amber preset is distinctly amber");
+
+            Color rmbForSap = ThemePalette.ResolveRightClickColor("Sapphire");
+            Color rmbForAmb = ThemePalette.ResolveRightClickColor("Amber");
+            AssertTrue(rmbForSap.ToArgb() != sap.ToArgb(), "Right-click color differs from Sapphire LMB");
+            AssertTrue(rmbForAmb.ToArgb() != amb.ToArgb(), "Right-click color differs from Amber LMB");
+        }
+
+        private static void Test_RawMouseStruct_X64LayoutOffsets()
+        {
+            int rawMouseSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.RAWMOUSE));
+            AssertEqual(24, rawMouseSize, "RAWMOUSE size must be 24 bytes");
+            int btnOffset = (int)System.Runtime.InteropServices.Marshal.OffsetOf(typeof(NativeMethods.RAWMOUSE), "usButtonFlags");
+            AssertEqual(4, btnOffset, "RAWMOUSE.usButtonFlags offset must be 4");
+            int headerSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.RAWINPUTHEADER));
+            AssertEqual(24, headerSize, "x64 RAWINPUTHEADER size must be 24 bytes");
+            int rawInputMouseSize = System.Runtime.InteropServices.Marshal.SizeOf(typeof(NativeMethods.RAWINPUT_MOUSE));
+            AssertEqual(48, rawInputMouseSize, "x64 RAWINPUT_MOUSE size must be 48 bytes");
         }
     }
 }

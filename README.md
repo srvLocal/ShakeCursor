@@ -2,7 +2,7 @@
 
 **macOS-style "shake mouse pointer to locate" for Windows 11** — lightweight (~180 KB), zero external dependencies, game-safe, animated `.ani` custom cursor support, VSync-smooth, and built with Windows 11's native C# compiler.
 
-[Русская версия (README.ru.md)](README.ru.md) · **Author:** SystemFix · **License:** MIT · **Version:** 1.5
+[Русская версия (README.ru.md)](README.ru.md) · **Author:** SystemFix · **License:** MIT · **Version:** 1.6
 
 ---
 
@@ -15,8 +15,10 @@
   - pixel-art cursors (automatically switched to crisp `NearestNeighbor` scaling),
   - Windows 11 Accessibility pointer styles (Black, Inverted, Custom Color),
   - standard white pointer (rendered as a razor-sharp Windows 11 vector arrow).
-- **Optional locate pulse ring:** Soft expanding ring in crisp Sapphire accent.
+- **Optional locate pulse ring:** Soft expanding ring with 5 color presets (**Sapphire**, **White**, **Emerald**, **Amber**, **System**).
+- **Click highlight mode (left / right):** Optional presentation/recording mode rendering soft expanding ripples on mouse clicks (distinct double ring for right-click) via passive Raw Input — zero global hooks, auto-paused in games.
 - **Hold duration presets:** `Fast (0.25s)` · `Mac (0.45s)` · `Long (0.80s)`.
+- **Settings profile menu:** Export your settings to JSON, import with validation, or reset to defaults from the footer **Profile ▾** menu.
 - **Multi-monitor hotkeys (zero global hooks):**
   - **Double `Ctrl`** *(optional)* via passive keyboard Raw Input — ignores `Ctrl+C`/`Ctrl+V` and held key repeat.
   - **`Ctrl + Alt + ← / →`** — jumps cursor to the center of the adjacent monitor (wrapping around) and highlights it.
@@ -36,7 +38,7 @@
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 40 unit tests
+# Build and run all 44 unit tests
 .\build.ps1 -Test
 ```
 
@@ -47,7 +49,7 @@ Or simply double-click **`dist\ShakeCursor-Setup.exe`** for the graphical Window
 - **Double-click** tray icon (or relaunch `ShakeCursor.exe`) to open Settings.
 - **Middle-click** tray icon to quickly Pause / Resume.
 - **`Ctrl + Alt + ← / →`** to jump between monitors with highlight.
-- **Right-click** tray icon: **Status header**, **Settings…**, **Test effect**, **Pause / Pause for (15m / 30m / 1h)**, **Launch at startup**, **Check for updates**, **Exit**.
+- **Right-click** tray icon: **Status header**, **Settings…**, **Test effect**, **Pause / Pause for (15m / 30m / 1h)**, **Click highlight**, **Launch at startup**, **Check for updates**, **Exit**.
 - If forcibly killed mid-shake via Task Manager, simply relaunch `ShakeCursor.exe` (auto-restores on startup) or press **`Win + Ctrl + Shift + B`**.
 
 ## License

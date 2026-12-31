@@ -133,6 +133,14 @@ namespace ShakeCursor
             float strokeW = (float)Math.Max(1.6, 4.2 * (1.0 - t * 0.55));
             RectangleF rect = new RectangleF(centerX - radius, centerY - radius, radius * 2.0f, radius * 2.0f);
 
+            bool isBrightWhite = accentColor.R > 215 && accentColor.G > 215 && accentColor.B > 215;
+            if (isBrightWhite)
+            {
+                using (Pen backingPen = new Pen(Color.FromArgb(alpha / 3, 18, 18, 24), strokeW * 2.4f))
+                {
+                    g.DrawEllipse(backingPen, rect);
+                }
+            }
             using (Pen glowPen = new Pen(Color.FromArgb(alpha / 3, accentColor), strokeW * 2.8f))
             {
                 g.DrawEllipse(glowPen, rect);
@@ -140,6 +148,82 @@ namespace ShakeCursor
             using (Pen mainPen = new Pen(Color.FromArgb(alpha, accentColor), strokeW))
             {
                 g.DrawEllipse(mainPen, rect);
+            }
+        }
+
+        public static void DrawClickRipple(Graphics g, float centerX, float centerY, float maxRadius, double progress, Color color, bool isRightClick)
+        {
+            if (g == null || progress >= 1.0 || maxRadius <= 4.0f)
+            {
+                return;
+            }
+
+            double t = progress < 0.0 ? 0.0 : progress;
+            double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            float radius = (float)(5.0 + (maxRadius - 5.0) * eased);
+            int alpha = (int)Math.Round(215.0 * (1.0 - t) * (1.0 - t * 0.35));
+            if (alpha <= 2)
+            {
+                return;
+            }
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            bool isBrightWhite = color.R > 215 && color.G > 215 && color.B > 215;
+            float strokeW = (float)Math.Max(1.4, 3.2 * (1.0 - t * 0.55));
+            RectangleF rect = new RectangleF(centerX - radius, centerY - radius, radius * 2.0f, radius * 2.0f);
+
+            if (isBrightWhite)
+            {
+                using (Pen backingPen = new Pen(Color.FromArgb(alpha / 3, 18, 18, 24), strokeW * 2.4f))
+                {
+                    g.DrawEllipse(backingPen, rect);
+                }
+            }
+            using (Pen glowPen = new Pen(Color.FromArgb(alpha / 4, color), strokeW * 2.6f))
+            {
+                g.DrawEllipse(glowPen, rect);
+            }
+            using (Pen mainPen = new Pen(Color.FromArgb(alpha, color), strokeW))
+            {
+                g.DrawEllipse(mainPen, rect);
+            }
+
+            if (t < 0.35)
+            {
+                double dotFade = 1.0 - (t / 0.35);
+                float dotR = (float)(3.5 * dotFade + 1.5);
+                int dotAlpha = (int)Math.Round(160.0 * dotFade);
+                if (dotAlpha > 2)
+                {
+                    using (SolidBrush dotBrush = new SolidBrush(Color.FromArgb(dotAlpha, color)))
+                    {
+                        g.FillEllipse(dotBrush, centerX - dotR, centerY - dotR, dotR * 2.0f, dotR * 2.0f);
+                    }
+                }
+            }
+
+            if (isRightClick && t > 0.14)
+            {
+                double t2 = (t - 0.14) / 0.86;
+                double eased2 = 1.0 - (1.0 - t2) * (1.0 - t2) * (1.0 - t2);
+                float r2 = (float)(4.0 + (maxRadius * 0.72 - 4.0) * eased2);
+                int alpha2 = (int)Math.Round(185.0 * (1.0 - t2) * (1.0 - t2 * 0.35));
+                if (alpha2 > 2)
+                {
+                    float sw2 = (float)Math.Max(1.1, 2.2 * (1.0 - t2 * 0.5));
+                    RectangleF rect2 = new RectangleF(centerX - r2, centerY - r2, r2 * 2.0f, r2 * 2.0f);
+                    if (isBrightWhite)
+                    {
+                        using (Pen back2 = new Pen(Color.FromArgb(alpha2 / 3, 18, 18, 24), sw2 * 2.2f))
+                        {
+                            g.DrawEllipse(back2, rect2);
+                        }
+                    }
+                    using (Pen pen2 = new Pen(Color.FromArgb(alpha2, color), sw2))
+                    {
+                        g.DrawEllipse(pen2, rect2);
+                    }
+                }
             }
         }
 

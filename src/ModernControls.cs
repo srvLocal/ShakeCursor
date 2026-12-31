@@ -715,10 +715,11 @@ namespace ShakeCursor
         private double _maxScale = 4.0;
         private double _holdDurationMs = 450.0;
         private bool _showLocateRing;
+        private Color _ringColor;
 
         private PreviewAnimMode _animMode = PreviewAnimMode.None;
-        private float _currentHeightPx = 31.2f;
-        private float _targetHeightPx = 31.2f;
+        private float _currentHeightPx = 26.2f;
+        private float _targetHeightPx = 26.2f;
         private float _wiggleOffsetX;
         private float _holdProgress = -1.0f;
         private long _animStartMs;
@@ -735,7 +736,7 @@ namespace ShakeCursor
             if (double.IsNaN(clamped) || double.IsInfinity(clamped)) clamped = 4.0;
             if (clamped < 2.0) clamped = 2.0;
             if (clamped > 7.0) clamped = 7.0;
-            return (float)(20.0 + ((clamped - 2.0) / 5.0) * 28.0);
+            return (float)(17.0 + ((clamped - 2.0) / 5.0) * 23.0);
         }
 
         public void UpdatePreview(string title, string subtitle, CapturedCursor previewCursor)
@@ -750,12 +751,13 @@ namespace ShakeCursor
             Invalidate();
         }
 
-        public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing)
+        public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor)
         {
             _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
             _maxScale = maxScale;
             _holdDurationMs = Math.Max(150.0, Math.Min(2000.0, holdDurationMs));
             _showLocateRing = showLocateRing;
+            _ringColor = ringColor;
 
             _targetHeightPx = MapScaleToHeightPx(_maxScale);
             _currentHeightPx = _targetHeightPx;
@@ -764,6 +766,19 @@ namespace ShakeCursor
             _holdProgress = -1.0f;
             _pulseStartMs = -1;
             _pulseProgress = 1.0;
+            Invalidate();
+        }
+
+        public void OnRingColorPreview(Color ringColor)
+        {
+            _ringColor = ringColor;
+            _animMode = PreviewAnimMode.RingPop;
+            _animStartMs = _clock.ElapsedMilliseconds;
+            _pulseStartMs = _animStartMs;
+            _pulseProgress = 0.0;
+            _wiggleOffsetX = 0.0f;
+            _holdProgress = -1.0f;
+            EnsureTimerRunning();
             Invalidate();
         }
 
@@ -855,6 +870,7 @@ namespace ShakeCursor
         public CursorPreviewBanner(ThemePalette theme)
         {
             _theme = theme;
+            _ringColor = theme.Accent;
             _title = "Авторежим";
             _subtitle = string.Empty;
             _clock = Stopwatch.StartNew();
@@ -864,7 +880,7 @@ namespace ShakeCursor
 
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Size = new Size(468, 74);
+            Size = new Size(468, 64);
             BackColor = theme.CardBg;
         }
 
@@ -1176,11 +1192,19 @@ namespace ShakeCursor
                         float strokeW = (float)Math.Max(1.1, 2.3 * (1.0 - t * 0.5));
                         float ringCx = stageCenterX + _wiggleOffsetX;
                         RectangleF ringRect = new RectangleF(ringCx - r, stageCenterY - r, r * 2.0f, r * 2.0f);
-                        using (Pen glowPen = new Pen(Color.FromArgb(alpha / 3, _theme.Accent), strokeW * 2.3f))
+                        bool isBrightWhite = _ringColor.R > 215 && _ringColor.G > 215 && _ringColor.B > 215;
+                        if (isBrightWhite)
+                        {
+                            using (Pen backingPen = new Pen(Color.FromArgb(alpha / 3, 18, 18, 24), strokeW * 2.2f))
+                            {
+                                g.DrawEllipse(backingPen, ringRect);
+                            }
+                        }
+                        using (Pen glowPen = new Pen(Color.FromArgb(alpha / 3, _ringColor), strokeW * 2.3f))
                         {
                             g.DrawEllipse(glowPen, ringRect);
                         }
-                        using (Pen mainPen = new Pen(Color.FromArgb(alpha, _theme.Accent), strokeW))
+                        using (Pen mainPen = new Pen(Color.FromArgb(alpha, _ringColor), strokeW))
                         {
                             g.DrawEllipse(mainPen, ringRect);
                         }
@@ -1249,7 +1273,7 @@ namespace ShakeCursor
 
             using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
             {
-                Rectangle titleRect = new Rectangle(textX, 17, textW, 20);
+                Rectangle titleRect = new Rectangle(textX, 13, textW, 20);
                 TextRenderer.DrawText(
                     g,
                     _title,
@@ -1261,7 +1285,7 @@ namespace ShakeCursor
 
             using (Font subFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
             {
-                Rectangle subRect = new Rectangle(textX, 37, textW, 18);
+                Rectangle subRect = new Rectangle(textX, 32, textW, 18);
                 TextRenderer.DrawText(
                     g,
                     _subtitle,
@@ -2174,17 +2198,195 @@ namespace ShakeCursor
         Pause,
         Play,
         Clock,
+        ClickRipple,
         Autostart,
         Update,
         Refresh,
+        Export,
+        Import,
+        Reset,
         Exit
+    }
+
+    public sealed class ColorSwatchPicker : Control
+    {
+        private const int SwatchSize = 20;
+        private const int SwatchGap = 10;
+
+        private readonly ThemePalette _theme;
+        private readonly string[] _keys = new string[] { "Sapphire", "White", "Emerald", "Amber", "System" };
+        private int _selectedIndex;
+        private int _hoverIndex = -1;
+
+        public event EventHandler SelectedKeyChanged;
+
+        public string SelectedKey
+        {
+            get
+            {
+                if (_selectedIndex >= 0 && _selectedIndex < _keys.Length)
+                {
+                    return _keys[_selectedIndex];
+                }
+                return "Sapphire";
+            }
+        }
+
+        public ColorSwatchPicker(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(_keys.Length * SwatchSize + (_keys.Length - 1) * SwatchGap + 8, 26);
+            Cursor = Cursors.Hand;
+            BackColor = theme.CardBg;
+        }
+
+        public void SetSelectedKeySilently(string key)
+        {
+            for (int i = 0; i < _keys.Length; i++)
+            {
+                if (string.Equals(_keys[i], key, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedIndex = i;
+                    Invalidate();
+                    return;
+                }
+            }
+            _selectedIndex = 0;
+            Invalidate();
+        }
+
+        private RectangleF GetSwatchRect(int index)
+        {
+            float x = 4.0f + index * (SwatchSize + SwatchGap);
+            float y = (Height - SwatchSize) / 2.0f;
+            return new RectangleF(x, y, SwatchSize, SwatchSize);
+        }
+
+        private int HitTest(Point pt)
+        {
+            for (int i = 0; i < _keys.Length; i++)
+            {
+                RectangleF r = GetSwatchRect(i);
+                r.Inflate(4.0f, 4.0f);
+                if (r.Contains(pt))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int idx = HitTest(e.Location);
+            if (idx != _hoverIndex)
+            {
+                _hoverIndex = idx;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_hoverIndex != -1)
+            {
+                _hoverIndex = -1;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                int idx = HitTest(e.Location);
+                if (idx >= 0 && idx != _selectedIndex)
+                {
+                    _selectedIndex = idx;
+                    Invalidate();
+                    EventHandler handler = SelectedKeyChanged;
+                    if (handler != null)
+                    {
+                        handler(this, EventArgs.Empty);
+                    }
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.CardBg;
+            using (SolidBrush bg = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            for (int i = 0; i < _keys.Length; i++)
+            {
+                RectangleF r = GetSwatchRect(i);
+                Color swatchColor = ThemePalette.ResolveRingColor(_keys[i], _theme);
+                bool isSel = (i == _selectedIndex);
+                bool isHov = (i == _hoverIndex);
+
+                if (isSel)
+                {
+                    RectangleF ringRect = new RectangleF(r.X - 2.5f, r.Y - 2.5f, r.Width + 5.0f, r.Height + 5.0f);
+                    using (Pen ringPen = new Pen(_theme.TextPrimary, 1.5f))
+                    {
+                        g.DrawEllipse(ringPen, ringRect);
+                    }
+                }
+                else if (isHov)
+                {
+                    RectangleF ringRect = new RectangleF(r.X - 2.0f, r.Y - 2.0f, r.Width + 4.0f, r.Height + 4.0f);
+                    using (Pen ringPen = new Pen(_theme.TextMuted, 1.2f))
+                    {
+                        g.DrawEllipse(ringPen, ringRect);
+                    }
+                }
+
+                RectangleF inner = new RectangleF(r.X + 1.0f, r.Y + 1.0f, r.Width - 2.0f, r.Height - 2.0f);
+                using (SolidBrush fill = new SolidBrush(swatchColor))
+                {
+                    g.FillEllipse(fill, inner);
+                }
+
+                bool isBrightWhite = swatchColor.R > 215 && swatchColor.G > 215 && swatchColor.B > 215;
+                if (isBrightWhite)
+                {
+                    using (Pen border = new Pen(Color.FromArgb(_theme.IsDark ? 95 : 155, 113, 113, 122), 1.0f))
+                    {
+                        g.DrawEllipse(border, inner);
+                    }
+                }
+
+                if (string.Equals(_keys[i], "System", StringComparison.OrdinalIgnoreCase))
+                {
+                    float cx = inner.Left + inner.Width / 2.0f;
+                    float cy = inner.Top + inner.Height / 2.0f;
+                    Color dotColor = ThemePalette.GetContrastTextColor(swatchColor);
+                    using (SolidBrush dot = new SolidBrush(dotColor))
+                    {
+                        g.FillEllipse(dot, cx - 2.5f, cy - 2.5f, 5.0f, 5.0f);
+                    }
+                }
+            }
+        }
     }
 
     public sealed class TrayMenuHeaderControl : Control
     {
         private ThemePalette _theme;
         private readonly string _title = "ShakeCursor";
-        private readonly string _version = "v1.5";
+        private readonly string _version = "v1.6";
         private string _statusText = string.Empty;
         private bool _isActive = true;
 
@@ -2317,7 +2519,7 @@ namespace ShakeCursor
             {
                 RectangleF rect = new RectangleF(6.0f, 1.0f, e.Item.Width - 12.0f, e.Item.Height - 2.0f);
                 Color hoverColor;
-                if (icon == TrayMenuIconKind.Exit)
+                if (icon == TrayMenuIconKind.Exit || icon == TrayMenuIconKind.Reset)
                 {
                     hoverColor = _theme.DangerSoft;
                 }
@@ -2348,7 +2550,7 @@ namespace ShakeCursor
                 {
                     fg = _theme.Accent;
                 }
-                else if (icon == TrayMenuIconKind.Exit && e.Item.Selected)
+                else if ((icon == TrayMenuIconKind.Exit || icon == TrayMenuIconKind.Reset) && e.Item.Selected)
                 {
                     fg = _theme.DangerText;
                 }
@@ -2500,6 +2702,46 @@ namespace ShakeCursor
                         });
                         break;
 
+                    case TrayMenuIconKind.ClickRipple:
+                        g.DrawEllipse(p, cx - 4.8f, cy - 4.8f, 9.6f, 9.6f);
+                        using (SolidBrush dot = new SolidBrush(color))
+                        {
+                            g.FillEllipse(dot, cx - 1.7f, cy - 1.7f, 3.4f, 3.4f);
+                        }
+                        break;
+
+                    case TrayMenuIconKind.Export:
+                        g.DrawLine(p, cx, cy + 2.2f, cx, cy - 4.5f);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx - 2.6f, cy - 1.9f),
+                            new PointF(cx, cy - 4.6f),
+                            new PointF(cx + 2.6f, cy - 1.9f)
+                        });
+                        g.DrawLine(p, cx - 4.2f, cy + 4.5f, cx + 4.2f, cy + 4.5f);
+                        break;
+
+                    case TrayMenuIconKind.Import:
+                        g.DrawLine(p, cx, cy - 4.5f, cx, cy + 2.0f);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx - 2.6f, cy - 0.6f),
+                            new PointF(cx, cy + 2.1f),
+                            new PointF(cx + 2.6f, cy - 0.6f)
+                        });
+                        g.DrawLine(p, cx - 4.2f, cy + 4.5f, cx + 4.2f, cy + 4.5f);
+                        break;
+
+                    case TrayMenuIconKind.Reset:
+                        g.DrawArc(p, cx - 4.6f, cy - 4.6f, 9.2f, 9.2f, 210, 285);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx - 4.4f, cy - 4.4f),
+                            new PointF(cx - 4.6f, cy - 1.4f),
+                            new PointF(cx - 1.8f, cy - 2.0f)
+                        });
+                        break;
+
                     case TrayMenuIconKind.Autostart:
                         g.DrawArc(p, cx - 4.6f, cy - 4.0f, 9.2f, 9.2f, 305, 290);
                         g.DrawLine(p, cx, cy - 5.4f, cx, cy - 1.0f);
@@ -2553,7 +2795,7 @@ namespace ShakeCursor
             {
                 e.TextColor = _theme.Accent;
             }
-            else if (icon == TrayMenuIconKind.Exit && e.Item.Selected)
+            else if ((icon == TrayMenuIconKind.Exit || icon == TrayMenuIconKind.Reset) && e.Item.Selected)
             {
                 e.TextColor = _theme.DangerText;
             }
@@ -2603,6 +2845,7 @@ namespace ShakeCursor
         Keyboard,
         Monitors,
         PulseRing,
+        ClickRipple,
         Shortcut,
         Launch
     }
@@ -2668,7 +2911,7 @@ namespace ShakeCursor
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = theme.CardBg;
-            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 42);
+            Size = new Size(width, string.IsNullOrEmpty(_subtitle) ? 38 : 36);
             Cursor = Cursors.Hand;
 
             _toggle = new ToggleSwitch(theme);
@@ -2729,8 +2972,8 @@ namespace ShakeCursor
                 }
             }
 
-            // Left 28x28 rounded vector icon tile
-            float tileSize = 28.0f;
+            // Left 26x26 rounded vector icon tile
+            float tileSize = 26.0f;
             float tx = 14.0f;
             float ty = (Height - tileSize) / 2.0f;
             RectangleF tileRect = new RectangleF(tx, ty, tileSize, tileSize);
@@ -2770,23 +3013,23 @@ namespace ShakeCursor
             }
             else
             {
-                using (Font tf = new Font("Segoe UI", 9.1F, FontStyle.Regular))
+                using (Font tf = new Font("Segoe UI", 8.9F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _title,
                         tf,
-                        new Rectangle(textX, 4, textW, 18),
+                        new Rectangle(textX, 2, textW, 17),
                         _theme.TextPrimary,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
-                using (Font sf = new Font("Segoe UI", 7.8F, FontStyle.Regular))
+                using (Font sf = new Font("Segoe UI", 7.6F, FontStyle.Regular))
                 {
                     TextRenderer.DrawText(
                         g,
                         _subtitle,
                         sf,
-                        new Rectangle(textX, 21, textW, 16),
+                        new Rectangle(textX, 18, textW, 15),
                         _theme.TextMuted,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
                 }
@@ -2862,6 +3105,17 @@ namespace ShakeCursor
                         // Concentric target rings
                         g.DrawEllipse(p, cx - 5.5f, cy - 5.5f, 11.0f, 11.0f);
                         g.DrawEllipse(p, cx - 2.2f, cy - 2.2f, 4.4f, 4.4f);
+                        break;
+
+                    case SettingIconKind.ClickRipple:
+                        // Outer click wave + crisp center dot + ripple burst
+                        g.DrawArc(p, cx - 5.6f, cy - 5.6f, 11.2f, 11.2f, 195, 195);
+                        g.DrawLine(p, cx, cy - 0.5f, cx + 4.4f, cy + 4.6f);
+                        g.DrawLine(p, cx, cy - 0.5f, cx + 0.5f, cy + 5.2f);
+                        using (SolidBrush dot = new SolidBrush(color))
+                        {
+                            g.FillEllipse(dot, cx - 1.5f, cy - 1.5f, 3.0f, 3.0f);
+                        }
                         break;
 
                     case SettingIconKind.Shortcut:

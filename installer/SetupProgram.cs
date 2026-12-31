@@ -12,7 +12,7 @@ namespace ShakeCursor.Setup
 {
     internal static class InstallEngine
     {
-        public const string AppVersion = "1.5.0";
+        public const string AppVersion = "1.6.0";
         public const string PayloadResourceName = "ShakeCursor.Payload.exe";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\ShakeCursor";

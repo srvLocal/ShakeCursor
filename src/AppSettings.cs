@@ -59,6 +59,12 @@ namespace ShakeCursor
         [DataMember]
         public string HoldDurationPreset { get; set; }
 
+        [DataMember]
+        public bool ClickHighlight { get; set; }
+
+        [DataMember]
+        public string RingColorPreset { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -89,6 +95,14 @@ namespace ShakeCursor
             MonitorTeleportHotkey = true;
             ShowLocateRing = false;
             HoldDurationPreset = "Mac";
+            ClickHighlight = false;
+            RingColorPreset = "Sapphire";
+        }
+
+        public void ResetToDefaults()
+        {
+            ApplyDefaults();
+            Normalize();
         }
 
         public void Normalize()
@@ -118,6 +132,7 @@ namespace ShakeCursor
             CursorStyle = NormalizeCursorStyle(CursorStyle);
             Language = Localizer.NormalizeLanguageSetting(Language);
             HoldDurationPreset = NormalizeHoldPreset(HoldDurationPreset);
+            RingColorPreset = NormalizeRingColorPreset(RingColorPreset);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
             AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
@@ -141,6 +156,27 @@ namespace ShakeCursor
                 return "Long";
             }
             return "Mac";
+        }
+
+        public static string NormalizeRingColorPreset(string raw)
+        {
+            if (string.Equals(raw, "White", StringComparison.OrdinalIgnoreCase))
+            {
+                return "White";
+            }
+            if (string.Equals(raw, "Emerald", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Emerald";
+            }
+            if (string.Equals(raw, "Amber", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Amber";
+            }
+            if (string.Equals(raw, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                return "System";
+            }
+            return "Sapphire";
         }
 
         public static double GetHoldDurationMs(string preset)
@@ -367,6 +403,8 @@ namespace ShakeCursor
             copy.MonitorTeleportHotkey = MonitorTeleportHotkey;
             copy.ShowLocateRing = ShowLocateRing;
             copy.HoldDurationPreset = HoldDurationPreset;
+            copy.ClickHighlight = ClickHighlight;
+            copy.RingColorPreset = RingColorPreset;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
@@ -473,6 +511,110 @@ namespace ShakeCursor
                 AppSettings defaults = new AppSettings();
                 defaults.Normalize();
                 return defaults;
+            }
+        }
+
+        public static void Export(AppSettings settings, string path)
+        {
+            if (settings == null || string.IsNullOrEmpty(path))
+            {
+                throw new ArgumentException("Invalid settings export target.");
+            }
+
+            settings.Normalize();
+            string directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppSettings));
+            using (MemoryStream ms = new MemoryStream())
+            {
+                serializer.WriteObject(ms, settings);
+                File.WriteAllBytes(path, ms.ToArray());
+            }
+        }
+
+        public static bool TryImport(string path, out AppSettings imported, out string error)
+        {
+            imported = null;
+            error = null;
+
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                {
+                    error = "File not found.";
+                    return false;
+                }
+
+                byte[] bytes = File.ReadAllBytes(path);
+                if (bytes.Length == 0)
+                {
+                    error = "File is empty.";
+                    return false;
+                }
+
+                int offset = 0;
+                if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                {
+                    offset = 3;
+                }
+
+                string text = System.Text.Encoding.UTF8.GetString(bytes, offset, bytes.Length - offset).Trim();
+                if (!text.StartsWith("{", StringComparison.Ordinal))
+                {
+                    error = "Invalid JSON object.";
+                    return false;
+                }
+
+                string[] recognizedKeys = new string[]
+                {
+                    "\"Sensitivity\"",
+                    "\"MaxScale\"",
+                    "\"HoldDurationPreset\"",
+                    "\"Enabled\"",
+                    "\"CursorStyle\"",
+                    "\"RingColorPreset\"",
+                    "\"ClickHighlight\""
+                };
+
+                bool hasRecognizedKey = false;
+                for (int i = 0; i < recognizedKeys.Length; i++)
+                {
+                    if (text.IndexOf(recognizedKeys[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hasRecognizedKey = true;
+                        break;
+                    }
+                }
+
+                if (!hasRecognizedKey)
+                {
+                    error = "JSON does not contain ShakeCursor settings.";
+                    return false;
+                }
+
+                using (MemoryStream ms = new MemoryStream(bytes, offset, bytes.Length - offset))
+                {
+                    DataContractJsonSerializer serializer = new DataContractJsonSerializer(typeof(AppSettings));
+                    AppSettings loaded = serializer.ReadObject(ms) as AppSettings;
+                    if (loaded == null)
+                    {
+                        error = "Could not deserialize settings.";
+                        return false;
+                    }
+
+                    loaded.Normalize();
+                    imported = loaded;
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
             }
         }
 

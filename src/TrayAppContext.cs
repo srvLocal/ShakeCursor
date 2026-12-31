@@ -26,6 +26,7 @@ namespace ShakeCursor
         private readonly AnimationStateMachine _animation;
         private readonly SystemCursorHider _cursorHider;
         private readonly OverlayWindow _overlay;
+        private readonly ClickRippleWindow _clickRipple;
         private readonly InputMonitorWindow _inputMonitor;
         private readonly Control _uiInvoker;
 
@@ -44,6 +45,7 @@ namespace ShakeCursor
         private readonly ToolStripMenuItem _menuPause15m;
         private readonly ToolStripMenuItem _menuPause30m;
         private readonly ToolStripMenuItem _menuPause1h;
+        private readonly ToolStripMenuItem _menuClickHighlight;
         private readonly ToolStripMenuItem _menuAutoStart;
         private readonly ToolStripMenuItem _menuCheckUpdates;
         private readonly ToolStripMenuItem _menuExit;
@@ -103,15 +105,18 @@ namespace ShakeCursor
             _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
             _cursorHider = new SystemCursorHider();
             _overlay = new OverlayWindow();
+            _clickRipple = new ClickRippleWindow();
             _inputMonitor = new InputMonitorWindow();
 
             _inputMonitor.MouseSampled += OnMouseSampled;
+            _inputMonitor.MouseClickDetected += OnMouseClickDetected;
             _inputMonitor.KeyEventReceived += OnKeyEventReceived;
             _inputMonitor.MonitorTeleportRequested += OnMonitorTeleportRequested;
             _inputMonitor.ShowSettingsRequested += ShowSettingsWindow;
             _inputMonitor.SessionEnding += OnSessionEnding;
 
             _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
+            _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
             _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
 
             _activeIcon = CursorRenderer.CreateTrayIcon(false);
@@ -208,6 +213,12 @@ namespace ShakeCursor
                 };
             }
 
+            _menuClickHighlight = new ToolStripMenuItem();
+            _menuClickHighlight.Tag = TrayMenuIconKind.ClickRipple;
+            _menuClickHighlight.CheckOnClick = false;
+            _menuClickHighlight.Padding = itemPad;
+            _menuClickHighlight.Click += delegate { ToggleClickHighlightFromTray(); };
+
             _menuAutoStart = new ToolStripMenuItem();
             _menuAutoStart.Tag = TrayMenuIconKind.Autostart;
             _menuAutoStart.CheckOnClick = false;
@@ -239,6 +250,7 @@ namespace ShakeCursor
             _trayMenu.Items.Add(_menuTogglePause);
             _trayMenu.Items.Add(_menuPauseTimed);
             _trayMenu.Items.Add(sep2);
+            _trayMenu.Items.Add(_menuClickHighlight);
             _trayMenu.Items.Add(_menuAutoStart);
             _trayMenu.Items.Add(_menuCheckUpdates);
             _trayMenu.Items.Add(sep3);
@@ -292,6 +304,7 @@ namespace ShakeCursor
             MarshalToUi(delegate
             {
                 StopAnimationImmediately();
+                _clickRipple.Cancel();
                 _cursorHider.ForceRestore();
             });
         }
@@ -301,6 +314,7 @@ namespace ShakeCursor
             MarshalToUi(delegate
             {
                 StopAnimationImmediately();
+                _clickRipple.Cancel();
                 _cursorHider.ForceRestore();
             });
         }
@@ -368,6 +382,8 @@ namespace ShakeCursor
             _settingsForm.PreviewRequested -= OnPreviewRequested;
             _settingsForm.TogglePauseRequested -= TogglePaused;
             _settingsForm.LanguageSwitchRequested -= OnLanguageSwitchRequested;
+            _settingsForm.ResetRequested -= OnResetRequested;
+            _settingsForm.ImportRequested -= OnImportRequested;
 
             if (!_settingsForm.IsDisposed)
             {
@@ -398,6 +414,31 @@ namespace ShakeCursor
             {
                 // Ignore dispatch errors during shutdown
             }
+        }
+
+        private void OnMouseClickDetected(int x, int y, bool isRightClick, long nowMs)
+        {
+            if (_disposed || !_settings.Enabled || !_settings.ClickHighlight)
+            {
+                return;
+            }
+
+            string autoDetectedGame;
+            bool checkHidden = !_cursorHider.IsHidden;
+            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, checkHidden, out autoDetectedGame))
+            {
+                if (autoDetectedGame != null)
+                {
+                    RecordAutoExcludedGame(autoDetectedGame);
+                }
+                return;
+            }
+
+            Color color = isRightClick
+                ? ThemePalette.ResolveRightClickColor(_settings.RingColorPreset)
+                : ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme);
+            double dpiScale = NativeMethods.GetDpiScaleAtPoint(x, y);
+            _clickRipple.Trigger(x, y, dpiScale, color, isRightClick);
         }
 
         private void OnKeyEventReceived(int vkey, bool isKeyUp, long nowMs)
@@ -603,7 +644,7 @@ namespace ShakeCursor
                 0,
                 _settings.ShowLocateRing,
                 _animation.PulseProgress,
-                _theme.Accent);
+                ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -757,7 +798,7 @@ namespace ShakeCursor
                     nowMs - _animStartMs,
                     _settings.ShowLocateRing,
                     _animation.PulseProgress,
-                    _theme.Accent);
+                    ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
             }
         }
 
@@ -787,9 +828,13 @@ namespace ShakeCursor
             _pauseResumeTimer.Stop();
 
             _settings.Enabled = !_settings.Enabled;
-            if (!_settings.Enabled && _animation.IsActive)
+            if (!_settings.Enabled)
             {
-                StopAnimationImmediately();
+                _clickRipple.Cancel();
+                if (_animation.IsActive)
+                {
+                    StopAnimationImmediately();
+                }
             }
             _detector.Reset();
             _doubleTapDetector.Reset();
@@ -806,6 +851,7 @@ namespace ShakeCursor
         {
             _timedPauseUntilUtc = DateTime.UtcNow.AddMinutes(minutes);
             _settings.Enabled = false;
+            _clickRipple.Cancel();
             if (_animation.IsActive)
             {
                 StopAnimationImmediately();
@@ -871,6 +917,23 @@ namespace ShakeCursor
             return Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
         }
 
+        private void ToggleClickHighlightFromTray()
+        {
+            _settings.ClickHighlight = !_settings.ClickHighlight;
+            _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
+            if (!_settings.ClickHighlight)
+            {
+                _clickRipple.Cancel();
+            }
+            AppSettings.Save(_settings, _settingsPath);
+            UpdateTrayStatus();
+
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
+        }
+
         private void ToggleAutoStartFromTray()
         {
             _settings.AutoStart = !_settings.AutoStart;
@@ -904,7 +967,7 @@ namespace ShakeCursor
         private void OnStartupUpdateTick(object sender, EventArgs e)
         {
             _startupUpdateTimer.Stop();
-            const string currentVersion = "1.5.0.0";
+            const string currentVersion = "1.6.0.0";
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -938,7 +1001,7 @@ namespace ShakeCursor
             }
 
             _checkingUpdates = true;
-            const string currentVersion = "1.5.0.0";
+            const string currentVersion = "1.6.0.0";
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -977,7 +1040,7 @@ namespace ShakeCursor
                     }
                     else
                     {
-                        MessageBox.Show(Localizer.F("update.latest", "1.5.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        MessageBox.Show(Localizer.F("update.latest", "1.6.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 });
             });
@@ -1009,6 +1072,8 @@ namespace ShakeCursor
             _menuPause15m.Text = Localizer.T("tray.pause_15m");
             _menuPause30m.Text = Localizer.T("tray.pause_30m");
             _menuPause1h.Text = Localizer.T("tray.pause_1h");
+            _menuClickHighlight.Text = Localizer.T("tray.click_highlight");
+            _menuClickHighlight.Checked = _settings.ClickHighlight;
             _menuAutoStart.Text = Localizer.T("tray.autostart");
             _menuAutoStart.Checked = _settings.AutoStart;
             _menuCheckUpdates.Text = Localizer.T("tray.check_updates");
@@ -1056,6 +1121,81 @@ namespace ShakeCursor
             _settingsForm.PreviewRequested += OnPreviewRequested;
             _settingsForm.TogglePauseRequested += TogglePaused;
             _settingsForm.LanguageSwitchRequested += OnLanguageSwitchRequested;
+            _settingsForm.ResetRequested += OnResetRequested;
+            _settingsForm.ImportRequested += OnImportRequested;
+        }
+
+        private void OnResetRequested()
+        {
+            string prevLang = Localizer.ActiveLanguage;
+            _timedPauseUntilUtc = null;
+            _pauseResumeTimer.Stop();
+            _settings.ResetToDefaults();
+            ApplyFullSettingsState(prevLang);
+        }
+
+        private void OnImportRequested(AppSettings imported)
+        {
+            if (imported == null)
+            {
+                return;
+            }
+
+            string prevLang = Localizer.ActiveLanguage;
+            _timedPauseUntilUtc = null;
+            _pauseResumeTimer.Stop();
+
+            _settings.Enabled = imported.Enabled;
+            _settings.AutoStart = imported.AutoStart;
+            _settings.PauseInFullscreen = imported.PauseInFullscreen;
+            _settings.AutoDetectGames = imported.AutoDetectGames;
+            _settings.Sensitivity = imported.Sensitivity;
+            _settings.MaxScale = imported.MaxScale;
+            _settings.CursorStyle = imported.CursorStyle;
+            _settings.Language = imported.Language;
+            _settings.DoubleCtrlLocate = imported.DoubleCtrlLocate;
+            _settings.MonitorTeleportHotkey = imported.MonitorTeleportHotkey;
+            _settings.ShowLocateRing = imported.ShowLocateRing;
+            _settings.HoldDurationPreset = imported.HoldDurationPreset;
+            _settings.ClickHighlight = imported.ClickHighlight;
+            _settings.RingColorPreset = imported.RingColorPreset;
+            _settings.ExcludedProcesses = new List<string>(imported.ExcludedProcesses ?? new List<string>());
+            _settings.AutoExcludedWhitelist = new List<string>(imported.AutoExcludedWhitelist ?? new List<string>());
+            _settings.AutoAddedProcesses = new List<string>(imported.AutoAddedProcesses ?? new List<string>());
+            _settings.Normalize();
+
+            ApplyFullSettingsState(prevLang);
+        }
+
+        private void ApplyFullSettingsState(string prevResolvedLanguage)
+        {
+            Localizer.SetLanguage(_settings.Language);
+            AppSettings.Save(_settings, _settingsPath);
+            AppSettings.ApplyAutoStart(_settings.AutoStart, _exePath);
+            _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
+            _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
+            _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
+            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
+
+            if (!_settings.Enabled || !_settings.ClickHighlight)
+            {
+                _clickRipple.Cancel();
+            }
+            if (!_settings.Enabled && _animation.IsActive)
+            {
+                StopAnimationImmediately();
+            }
+
+            UpdateTrayStatus();
+
+            if (!string.Equals(prevResolvedLanguage, Localizer.ActiveLanguage, StringComparison.OrdinalIgnoreCase))
+            {
+                RecreateSettingsFormIfOpen();
+            }
+            else if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
         }
 
         private void ShowSettingsWindow()
@@ -1098,6 +1238,11 @@ namespace ShakeCursor
             AppSettings.Save(updated, _settingsPath);
             AppSettings.ApplyAutoStart(updated.AutoStart, _exePath);
             _inputMonitor.SetKeyboardMonitoring(updated.DoubleCtrlLocate);
+            _inputMonitor.SetClickMonitoring(updated.ClickHighlight);
+            if (!updated.ClickHighlight)
+            {
+                _clickRipple.Cancel();
+            }
             _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey);
             _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(updated.HoldDurationPreset));
             UpdateTrayStatus();
@@ -1181,6 +1326,7 @@ namespace ShakeCursor
             _pausedIcon.Dispose();
 
             _inputMonitor.Dispose();
+            _clickRipple.Dispose();
             _overlay.Dispose();
             _cursorHider.Dispose();
             CustomCursorCapture.ClearCache();

@@ -35,6 +35,7 @@ namespace ShakeCursor
         private ToggleSwitch _tglDoubleCtrl;
         private ToggleSwitch _tglTeleport;
         private ToggleSwitch _tglLocateRing;
+        private ToggleSwitch _tglClickHighlight;
 
         private CursorPreviewBanner _cursorBanner;
 
@@ -43,6 +44,8 @@ namespace ShakeCursor
         private ModernSlider _sliderMaxScale;
         private Label _lblScaleBadge;
         private SegmentedControl _segHoldPreset;
+        private ColorSwatchPicker _ringColorPicker;
+        private Label _lblRingColorBadge;
 
         private ExclusionsListControl _exclusionsList;
         private ModernButton _btnScanGames;
@@ -50,6 +53,10 @@ namespace ShakeCursor
         private ModernButton _btnAddManual;
 
         private Label _lblUpdates;
+        private Label _lblProfileDot;
+        private Label _lblProfile;
+        private ContextMenuStrip _profileMenu;
+        private ThemedMenuRenderer _profileMenuRenderer;
         private bool _checkingUpdates;
         private ModernButton _btnPreview;
         private ModernButton _btnClose;
@@ -58,6 +65,8 @@ namespace ShakeCursor
         public event Action PreviewRequested;
         public event Action TogglePauseRequested;
         public event Action<string> LanguageSwitchRequested;
+        public event Action ResetRequested;
+        public event Action<AppSettings> ImportRequested;
 
         public SettingsForm(AppSettings settings, Icon appIcon, uint ownProcessId, ThemePalette theme)
         {
@@ -97,7 +106,7 @@ namespace ShakeCursor
 
         private void StartSilentUpdateCheck()
         {
-            const string currentVersion = "1.5.0.0";
+            const string currentVersion = "1.6.0.0";
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -149,29 +158,31 @@ namespace ShakeCursor
 
         private void ReflowLayout()
         {
-            int pad = 20;
-            int y = 18 + 60;
+            int pad = 16;
+            int y = 14 + 54;
             if (_updateBanner.Visible)
             {
                 _updateBanner.Location = new Point(pad, y);
-                y += _updateBanner.Height + 12;
+                y += _updateBanner.Height + 10;
             }
 
             _cardGeneral.Location = new Point(pad, y);
-            y += _cardGeneral.Height + 12;
+            y += _cardGeneral.Height + 10;
 
             _cardAppearance.Location = new Point(pad, y);
-            y += _cardAppearance.Height + 12;
+            y += _cardAppearance.Height + 10;
 
             _cardExcl.Location = new Point(pad, y);
-            y += _cardExcl.Height + 14;
+            y += _cardExcl.Height + 10;
 
             _footerDivider.Location = new Point(pad, y);
             _footerDivider.Size = new Size(ClientSize.Width - pad * 2, 1);
-            y += 12;
+            y += 10;
 
             _lblAuthor.Location = new Point(pad + 2, y + 1);
             _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _lblProfileDot.Location = new Point(_lblUpdates.Right + 5, y + 17);
+            _lblProfile.Location = new Point(_lblProfileDot.Right + 5, y + 17);
             _btnClose.Location = new Point(ClientSize.Width - pad - 96, y);
             _btnPreview.Location = new Point(_btnClose.Left - 158, y);
 
@@ -182,6 +193,11 @@ namespace ShakeCursor
         {
             if (disposing)
             {
+                if (_profileMenu != null)
+                {
+                    _profileMenu.Dispose();
+                    _profileMenu = null;
+                }
                 if (_previewUserCursor != null)
                 {
                     _previewUserCursor.Dispose();
@@ -258,9 +274,9 @@ namespace ShakeCursor
             ForeColor = _theme.TextPrimary;
             ClientSize = new Size(560, 720);
 
-            int pad = 20;
+            int pad = 16;
             int cardW = ClientSize.Width - pad * 2;
-            int y = 18;
+            int y = 14;
 
             // Header
             Panel headerBadge = new Panel();
@@ -313,7 +329,7 @@ namespace ShakeCursor
             };
             Controls.Add(_langPill);
 
-            y += 60;
+            y += 54;
 
             _updateBanner = new UpdateBannerControl(_theme);
             _updateBanner.Location = new Point(pad, y);
@@ -323,16 +339,16 @@ namespace ShakeCursor
             _updateBanner.DismissClicked += HideUpdateBanner;
             Controls.Add(_updateBanner);
 
-            // Card 1: General (6 interactive icon rows)
+            // Card 1: General (7 interactive icon rows)
             RoundedCardPanel cardGeneral = new RoundedCardPanel(_theme);
             _cardGeneral = cardGeneral;
             cardGeneral.Location = new Point(pad, y);
             cardGeneral.Size = new Size(cardW, 286);
 
-            AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 11);
+            AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 10);
 
-            int rowH = 42;
-            int gy = 30;
+            int rowH = 36;
+            int gy = 28;
             _tglAutoStart = AddToggleRow(
                 cardGeneral,
                 SettingIconKind.Autostart,
@@ -384,26 +400,35 @@ namespace ShakeCursor
                 Localizer.T("general.ring.title"),
                 Localizer.T("general.ring.sub"),
                 gy,
-                false);
+                true);
             _tglLocateRing.CheckedChanged += OnLocateRingToggled;
+            gy += rowH;
+
+            _tglClickHighlight = AddToggleRow(
+                cardGeneral,
+                SettingIconKind.ClickRipple,
+                Localizer.T("general.click_highlight.title"),
+                Localizer.T("general.click_highlight.sub"),
+                gy,
+                false);
 
             Controls.Add(cardGeneral);
-            y += cardGeneral.Height + 12;
+            y += cardGeneral.Height + 10;
 
             // Card 2: Appearance & Response
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             _cardAppearance = cardAppearance;
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 212);
+            cardAppearance.Size = new Size(cardW, 220);
 
-            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 11);
+            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 10);
 
             _cursorBanner = new CursorPreviewBanner(_theme);
-            _cursorBanner.Location = new Point(16, 34);
-            _cursorBanner.Size = new Size(cardW - 32, 74);
+            _cursorBanner.Location = new Point(16, 30);
+            _cursorBanner.Size = new Size(cardW - 32, 64);
             cardAppearance.Controls.Add(_cursorBanner);
 
-            int row1Y = 120;
+            int row1Y = 102;
             Label lblSens = new Label();
             lblSens.Text = Localizer.T("slider.sensitivity");
             lblSens.ForeColor = _theme.TextPrimary;
@@ -425,7 +450,7 @@ namespace ShakeCursor
             _lblSensBadge.Size = new Size(cardW - 416, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 148;
+            int row2Y = 128;
             Label lblScale = new Label();
             lblScale.Text = Localizer.T("slider.maxscale");
             lblScale.ForeColor = _theme.TextPrimary;
@@ -447,7 +472,7 @@ namespace ShakeCursor
             _lblScaleBadge.Size = new Size(cardW - 416, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row3Y = 175;
+            int row3Y = 156;
             Label lblHold = new Label();
             lblHold.Text = Localizer.T("slider.hold");
             lblHold.ForeColor = _theme.TextPrimary;
@@ -463,6 +488,25 @@ namespace ShakeCursor
                 new string[] { Localizer.T("hold.fast"), Localizer.T("hold.mac"), Localizer.T("hold.long") });
             _segHoldPreset.SelectedKeyChanged += OnHoldPresetChanged;
 
+            int row4Y = 188;
+            Label lblRingColor = new Label();
+            lblRingColor.Text = Localizer.T("slider.ring_color");
+            lblRingColor.ForeColor = _theme.TextPrimary;
+            lblRingColor.BackColor = _theme.CardBg;
+            lblRingColor.AutoSize = true;
+            lblRingColor.Location = new Point(16, row4Y + 4);
+
+            _ringColorPicker = new ColorSwatchPicker(_theme);
+            _ringColorPicker.Location = new Point(156, row4Y);
+            _ringColorPicker.SelectedKeyChanged += OnRingColorChanged;
+
+            _lblRingColorBadge = new Label();
+            _lblRingColorBadge.ForeColor = _theme.TextSecondary;
+            _lblRingColorBadge.BackColor = _theme.CardBg;
+            _lblRingColorBadge.Location = new Point(330, row4Y + 4);
+            _lblRingColorBadge.Size = new Size(cardW - 346, 18);
+            _lblRingColorBadge.TextAlign = ContentAlignment.MiddleRight;
+
             cardAppearance.Controls.Add(lblSens);
             cardAppearance.Controls.Add(_sliderSensitivity);
             cardAppearance.Controls.Add(_lblSensBadge);
@@ -471,27 +515,30 @@ namespace ShakeCursor
             cardAppearance.Controls.Add(_lblScaleBadge);
             cardAppearance.Controls.Add(lblHold);
             cardAppearance.Controls.Add(_segHoldPreset);
+            cardAppearance.Controls.Add(lblRingColor);
+            cardAppearance.Controls.Add(_ringColorPicker);
+            cardAppearance.Controls.Add(_lblRingColorBadge);
 
             Controls.Add(cardAppearance);
-            y += cardAppearance.Height + 12;
+            y += cardAppearance.Height + 10;
 
             // Card 3: Exclusions
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
             _cardExcl = cardExcl;
             cardExcl.Location = new Point(pad, y);
-            cardExcl.Size = new Size(cardW, 140);
+            cardExcl.Size = new Size(cardW, 132);
 
-            AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 16, 11);
+            AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 16, 10);
 
             _exclusionsList = new ExclusionsListControl(_theme);
             _exclusionsList.EmptyText = Localizer.T("excl.empty");
             _exclusionsList.AutoBadgeText = Localizer.T("excl.auto_badge");
-            _exclusionsList.Location = new Point(16, 32);
-            _exclusionsList.Size = new Size(cardW - 32, 62);
+            _exclusionsList.Location = new Point(16, 30);
+            _exclusionsList.Size = new Size(cardW - 32, 56);
             _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
             cardExcl.Controls.Add(_exclusionsList);
 
-            int btnY = 102;
+            int btnY = 94;
             int innerW = cardW - 32;
             int bGap = 8;
             int btnW = (innerW - bGap * 2) / 3;
@@ -500,19 +547,19 @@ namespace ShakeCursor
             _btnScanGames = new ModernButton(_theme);
             _btnScanGames.Text = Localizer.T("excl.scan");
             _btnScanGames.Location = new Point(16, btnY);
-            _btnScanGames.Size = new Size(btnW, 30);
+            _btnScanGames.Size = new Size(btnW, 28);
             _btnScanGames.Click += OnScanGamesClick;
 
             _btnAddRunning = new ModernButton(_theme);
             _btnAddRunning.Text = Localizer.T("excl.running");
             _btnAddRunning.Location = new Point(16 + btnW + bGap, btnY);
-            _btnAddRunning.Size = new Size(btnW, 30);
+            _btnAddRunning.Size = new Size(btnW, 28);
             _btnAddRunning.Click += OnAddRunningClick;
 
             _btnAddManual = new ModernButton(_theme);
             _btnAddManual.Text = Localizer.T("excl.manual");
             _btnAddManual.Location = new Point(16 + (btnW + bGap) * 2, btnY);
-            _btnAddManual.Size = new Size(lastW, 30);
+            _btnAddManual.Size = new Size(lastW, 28);
             _btnAddManual.Click += OnAddManualClick;
 
             cardExcl.Controls.Add(_btnScanGames);
@@ -520,19 +567,19 @@ namespace ShakeCursor
             cardExcl.Controls.Add(_btnAddManual);
 
             Controls.Add(cardExcl);
-            y += cardExcl.Height + 14;
+            y += cardExcl.Height + 10;
 
             _footerDivider = new Panel();
             _footerDivider.BackColor = _theme.Divider;
             _footerDivider.Location = new Point(pad, y);
             _footerDivider.Size = new Size(cardW, 1);
             Controls.Add(_footerDivider);
-            y += 12;
+            y += 10;
 
             // Footer
             Label lblAuthor = new Label();
             _lblAuthor = lblAuthor;
-            lblAuthor.Text = "ShakeCursor v1.5 · SystemFix";
+            lblAuthor.Text = "ShakeCursor v1.6 · SystemFix";
             lblAuthor.Font = new Font("Segoe UI", 8.4F, FontStyle.Regular);
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
@@ -564,6 +611,30 @@ namespace ShakeCursor
             };
             _lblUpdates.Click += OnCheckUpdatesClick;
             Controls.Add(_lblUpdates);
+
+            _lblProfileDot = new Label();
+            _lblProfileDot.Text = "·";
+            _lblProfileDot.Font = new Font("Segoe UI", 8.1F, FontStyle.Regular);
+            _lblProfileDot.ForeColor = _theme.TextMuted;
+            _lblProfileDot.BackColor = _theme.WindowBg;
+            _lblProfileDot.AutoSize = true;
+            _lblProfileDot.Location = new Point(_lblUpdates.PreferredWidth + pad + 7, y + 17);
+            Controls.Add(_lblProfileDot);
+
+            _lblProfile = new Label();
+            _lblProfile.Text = Localizer.T("footer.profile");
+            _lblProfile.Font = new Font("Segoe UI", 8.1F, FontStyle.Regular);
+            _lblProfile.ForeColor = _theme.TextSecondary;
+            _lblProfile.BackColor = _theme.WindowBg;
+            _lblProfile.Cursor = Cursors.Hand;
+            _lblProfile.AutoSize = true;
+            _lblProfile.Location = new Point(_lblProfileDot.Left + _lblProfileDot.PreferredWidth + 5, y + 17);
+            _lblProfile.MouseEnter += delegate { _lblProfile.ForeColor = _theme.TextPrimary; };
+            _lblProfile.MouseLeave += delegate { _lblProfile.ForeColor = _theme.TextSecondary; };
+            _lblProfile.Click += OnProfileMenuClick;
+            Controls.Add(_lblProfile);
+
+            BuildProfileMenu();
 
             _btnClose = new ModernButton(_theme);
             _btnClose.Text = Localizer.T("footer.close");
@@ -634,7 +705,10 @@ namespace ShakeCursor
                 _tglDoubleCtrl.SetCheckedSilently(_settings.DoubleCtrlLocate);
                 _tglTeleport.SetCheckedSilently(_settings.MonitorTeleportHotkey);
                 _tglLocateRing.SetCheckedSilently(_settings.ShowLocateRing);
+                _tglClickHighlight.SetCheckedSilently(_settings.ClickHighlight);
                 _segHoldPreset.SetSelectedKeySilently(_settings.HoldDurationPreset);
+                _ringColorPicker.SetSelectedKeySilently(_settings.RingColorPreset);
+                UpdateRingColorBadge(_settings.RingColorPreset);
 
                 _sliderSensitivity.Value = _settings.Sensitivity;
                 UpdateSensitivityBadge(_settings.Sensitivity);
@@ -649,7 +723,8 @@ namespace ShakeCursor
                     _settings.Sensitivity,
                     _settings.MaxScale,
                     AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset),
-                    _settings.ShowLocateRing);
+                    _settings.ShowLocateRing,
+                    ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
 
                 RefreshExclusionsList();
             }
@@ -715,6 +790,151 @@ namespace ShakeCursor
             }
         }
 
+        private void UpdateRingColorBadge(string preset)
+        {
+            string norm = AppSettings.NormalizeRingColorPreset(preset);
+            if (norm == "White") _lblRingColorBadge.Text = Localizer.T("ring.white");
+            else if (norm == "Emerald") _lblRingColorBadge.Text = Localizer.T("ring.emerald");
+            else if (norm == "Amber") _lblRingColorBadge.Text = Localizer.T("ring.amber");
+            else if (norm == "System") _lblRingColorBadge.Text = Localizer.T("ring.system");
+            else _lblRingColorBadge.Text = Localizer.T("ring.sapphire");
+        }
+
+        private void OnRingColorChanged(object sender, EventArgs e)
+        {
+            UpdateRingColorBadge(_ringColorPicker.SelectedKey);
+            OnControlChanged(sender, e);
+            if (!_loading)
+            {
+                _cursorBanner.OnRingColorPreview(ThemePalette.ResolveRingColor(_ringColorPicker.SelectedKey, _theme));
+            }
+        }
+
+        private void BuildProfileMenu()
+        {
+            _profileMenu = new ContextMenuStrip();
+            _profileMenuRenderer = new ThemedMenuRenderer(_theme);
+            _profileMenu.Renderer = _profileMenuRenderer;
+            _profileMenu.ShowImageMargin = false;
+            _profileMenu.ShowCheckMargin = false;
+            _profileMenu.Padding = new Padding(0, 5, 0, 5);
+            _profileMenu.MinimumSize = new Size(216, 0);
+            _profileMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
+
+            Padding itemPad = new Padding(32, 6, 18, 6);
+
+            ToolStripMenuItem miExport = new ToolStripMenuItem(Localizer.T("profile.export"));
+            miExport.Tag = TrayMenuIconKind.Export;
+            miExport.Padding = itemPad;
+            miExport.Click += OnExportSettingsClick;
+
+            ToolStripMenuItem miImport = new ToolStripMenuItem(Localizer.T("profile.import"));
+            miImport.Tag = TrayMenuIconKind.Import;
+            miImport.Padding = itemPad;
+            miImport.Click += OnImportSettingsClick;
+
+            ToolStripSeparator sep = new ToolStripSeparator();
+            sep.Margin = new Padding(0, 4, 0, 4);
+
+            ToolStripMenuItem miReset = new ToolStripMenuItem(Localizer.T("profile.reset"));
+            miReset.Tag = TrayMenuIconKind.Reset;
+            miReset.Padding = itemPad;
+            miReset.Click += OnResetSettingsClick;
+
+            _profileMenu.Items.Add(miExport);
+            _profileMenu.Items.Add(miImport);
+            _profileMenu.Items.Add(sep);
+            _profileMenu.Items.Add(miReset);
+
+            _profileMenu.Opening += delegate
+            {
+                _profileMenuRenderer.NativeRoundedCorners = ThemePalette.ApplyMenuChrome(_profileMenu.Handle, _theme.IsDark, _theme.MenuBorder);
+            };
+        }
+
+        private void OnProfileMenuClick(object sender, EventArgs e)
+        {
+            if (_profileMenu == null || _lblProfile == null)
+            {
+                return;
+            }
+
+            Point showAt = _lblProfile.PointToScreen(new Point(0, -_profileMenu.Height));
+            if (_profileMenu.Height <= 0)
+            {
+                showAt = _lblProfile.PointToScreen(new Point(0, -124));
+            }
+            _profileMenu.Show(showAt);
+        }
+
+        private void OnExportSettingsClick(object sender, EventArgs e)
+        {
+            using (SaveFileDialog sfd = new SaveFileDialog())
+            {
+                sfd.Title = Localizer.T("profile.export_title");
+                sfd.Filter = Localizer.T("profile.file_filter");
+                sfd.FileName = "ShakeCursor-settings.json";
+                sfd.OverwritePrompt = true;
+                if (sfd.ShowDialog(this) == DialogResult.OK)
+                {
+                    try
+                    {
+                        AppSettings.Export(_settings, sfd.FileName);
+                        MessageBox.Show(this, Localizer.T("profile.export_ok"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, ex.Message, "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
+        }
+
+        private void OnImportSettingsClick(object sender, EventArgs e)
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = Localizer.T("profile.import_title");
+                ofd.Filter = Localizer.T("profile.file_filter");
+                ofd.CheckFileExists = true;
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                {
+                    AppSettings imported;
+                    string err;
+                    if (!AppSettings.TryImport(ofd.FileName, out imported, out err))
+                    {
+                        MessageBox.Show(this, Localizer.F("profile.import_err", err), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+
+                    Action<AppSettings> handler = ImportRequested;
+                    if (handler != null)
+                    {
+                        handler(imported);
+                    }
+                    MessageBox.Show(this, Localizer.T("profile.import_ok"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+
+        private void OnResetSettingsClick(object sender, EventArgs e)
+        {
+            DialogResult dr = MessageBox.Show(
+                this,
+                Localizer.T("profile.reset_confirm"),
+                "ShakeCursor",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (dr == DialogResult.Yes)
+            {
+                Action handler = ResetRequested;
+                if (handler != null)
+                {
+                    handler();
+                }
+            }
+        }
+
         private void OnControlChanged(object sender, EventArgs e)
         {
             if (_loading)
@@ -728,7 +948,9 @@ namespace ShakeCursor
             _settings.DoubleCtrlLocate = _tglDoubleCtrl.Checked;
             _settings.MonitorTeleportHotkey = _tglTeleport.Checked;
             _settings.ShowLocateRing = _tglLocateRing.Checked;
+            _settings.ClickHighlight = _tglClickHighlight.Checked;
             _settings.HoldDurationPreset = AppSettings.NormalizeHoldPreset(_segHoldPreset.SelectedKey);
+            _settings.RingColorPreset = AppSettings.NormalizeRingColorPreset(_ringColorPicker.SelectedKey);
             _settings.Sensitivity = _sliderSensitivity.Value;
             _settings.MaxScale = _sliderMaxScale.Value / 2.0;
             _settings.Normalize();
@@ -764,7 +986,7 @@ namespace ShakeCursor
             _lblUpdates.Text = Localizer.T("update.checking");
             _lblUpdates.ForeColor = _theme.TextMuted;
 
-            const string currentVersion = "1.5.0.0";
+            const string currentVersion = "1.6.0.0";
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
             UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
             {
@@ -791,7 +1013,7 @@ namespace ShakeCursor
                         }
                         else
                         {
-                            MessageBox.Show(this, Localizer.F("update.latest", "1.5.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            MessageBox.Show(this, Localizer.F("update.latest", "1.6.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                         }
                     }));
                 }

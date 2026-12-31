@@ -235,6 +235,47 @@ namespace ShakeCursor
             return luminance > 168.0 ? Color.FromArgb(14, 18, 24) : Color.White;
         }
 
+        public static Color ResolveRingColor(string preset, ThemePalette theme)
+        {
+            Color fallback = theme != null ? theme.Accent : Color.FromArgb(47, 124, 246);
+            if (string.Equals(preset, "White", StringComparison.OrdinalIgnoreCase))
+            {
+                return Color.FromArgb(245, 245, 250);
+            }
+            if (string.Equals(preset, "Emerald", StringComparison.OrdinalIgnoreCase))
+            {
+                return Color.FromArgb(34, 197, 94);
+            }
+            if (string.Equals(preset, "Amber", StringComparison.OrdinalIgnoreCase))
+            {
+                return Color.FromArgb(245, 158, 11);
+            }
+            if (string.Equals(preset, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                Color? sys = TryReadSystemAccentColor();
+                if (sys.HasValue)
+                {
+                    Color acc;
+                    Color hov;
+                    Color pre;
+                    Color soft;
+                    DeriveAccentColors(sys.Value, theme != null ? theme.IsDark : true, out acc, out hov, out pre, out soft);
+                    return acc;
+                }
+                return fallback;
+            }
+            return fallback;
+        }
+
+        public static Color ResolveRightClickColor(string ringPreset)
+        {
+            if (string.Equals(ringPreset, "Amber", StringComparison.OrdinalIgnoreCase))
+            {
+                return Color.FromArgb(168, 85, 247);
+            }
+            return Color.FromArgb(245, 158, 11);
+        }
+
         public static ThemePalette CreateDark()
         {
             ThemePalette p = new ThemePalette();
