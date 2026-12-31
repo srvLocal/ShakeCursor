@@ -377,23 +377,6 @@ namespace ShakeCursor.Setup
             ThemePalette.ApplyWindowChrome(Handle, _theme.IsDark);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath glowPath = new GraphicsPath())
-            {
-                glowPath.AddEllipse(-60, -70, 240, 165);
-                using (PathGradientBrush pgb = new PathGradientBrush(glowPath))
-                {
-                    pgb.CenterColor = Color.FromArgb(_theme.IsDark ? 28 : 22, _theme.Accent);
-                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, _theme.WindowBg) };
-                    g.FillPath(pgb, glowPath);
-                }
-            }
-        }
-
         private void InitializeLayout()
         {
             Text = Localizer.T(_isUpdate ? "setup.title_update" : "setup.title_install");

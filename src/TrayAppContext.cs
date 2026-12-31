@@ -181,10 +181,8 @@ namespace ShakeCursor
                 }
 
                 bool systemIsDark = ThemePalette.IsSystemDarkTheme();
-                Color? sysAccent = ThemePalette.TryReadSystemAccentColor();
-                bool accentChanged = sysAccent.HasValue && sysAccent.Value.ToArgb() != _theme.RawSystemAccent.ToArgb();
 
-                if (systemIsDark != _theme.IsDark || accentChanged)
+                if (systemIsDark != _theme.IsDark)
                 {
                     _theme = ThemePalette.CreateCurrent();
                     _trayMenu.Renderer = new ThemedMenuRenderer(_theme);

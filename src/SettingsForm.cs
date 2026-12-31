@@ -243,24 +243,6 @@ namespace ShakeCursor
             _cursorBanner.UpdatePreview(title, subtitle, _previewUserCursor);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-            // Subtle ambient accent glow in top-left header corner
-            Graphics g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath glowPath = new GraphicsPath())
-            {
-                glowPath.AddEllipse(-60, -70, 260, 175);
-                using (PathGradientBrush pgb = new PathGradientBrush(glowPath))
-                {
-                    pgb.CenterColor = Color.FromArgb(_theme.IsDark ? 28 : 22, _theme.Accent);
-                    pgb.SurroundColors = new Color[] { Color.FromArgb(0, _theme.WindowBg) };
-                    g.FillPath(pgb, glowPath);
-                }
-            }
-        }
-
         private void InitializeLayout()
         {
             Text = Localizer.T("window.settings_title");
@@ -559,12 +541,26 @@ namespace ShakeCursor
 
             _lblUpdates = new Label();
             _lblUpdates.Text = Localizer.T("footer.updates");
-            _lblUpdates.Font = new Font("Segoe UI", 8.1F, FontStyle.Underline);
-            _lblUpdates.ForeColor = _theme.Accent;
+            _lblUpdates.Font = new Font("Segoe UI", 8.1F, FontStyle.Regular);
+            _lblUpdates.ForeColor = _theme.TextSecondary;
             _lblUpdates.BackColor = _theme.WindowBg;
             _lblUpdates.Cursor = Cursors.Hand;
             _lblUpdates.AutoSize = true;
             _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _lblUpdates.MouseEnter += delegate
+            {
+                if (!_checkingUpdates)
+                {
+                    _lblUpdates.ForeColor = _theme.TextPrimary;
+                }
+            };
+            _lblUpdates.MouseLeave += delegate
+            {
+                if (!_checkingUpdates)
+                {
+                    _lblUpdates.ForeColor = _theme.TextSecondary;
+                }
+            };
             _lblUpdates.Click += OnCheckUpdatesClick;
             Controls.Add(_lblUpdates);
 
@@ -751,7 +747,7 @@ namespace ShakeCursor
                     {
                         _checkingUpdates = false;
                         _lblUpdates.Text = Localizer.T("footer.updates");
-                        _lblUpdates.ForeColor = _theme.Accent;
+                        _lblUpdates.ForeColor = _theme.TextSecondary;
 
                         if (!res.Success)
                         {

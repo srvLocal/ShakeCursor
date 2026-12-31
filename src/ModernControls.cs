@@ -1182,8 +1182,11 @@ namespace ShakeCursor
                 g.FillRectangle(outer, ClientRectangle);
             }
 
-            Color bg = _active ? _theme.SuccessSoft : _theme.WarningSoft;
-            Color fg = _active ? _theme.Success : _theme.Warning;
+            Color bg = _hovered
+                ? _theme.SurfaceHover
+                : (_theme.IsDark ? _theme.SurfaceSubtle : Color.White);
+            Color border = _hovered ? _theme.ToggleOffBorder : _theme.CardBorder;
+            Color dotColor = _active ? _theme.Success : _theme.Warning;
 
             using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 7.0f))
             {
@@ -1191,13 +1194,13 @@ namespace ShakeCursor
                 {
                     g.FillPath(fill, path);
                 }
-                using (Pen pen = new Pen(Color.FromArgb(_hovered ? 150 : 75, fg), 1.0f))
+                using (Pen pen = new Pen(border, 1.0f))
                 {
                     g.DrawPath(pen, path);
                 }
             }
 
-            using (SolidBrush dot = new SolidBrush(fg))
+            using (SolidBrush dot = new SolidBrush(dotColor))
             {
                 g.FillEllipse(dot, 12.0f, (Height - 7.0f) / 2.0f, 7.0f, 7.0f);
             }
@@ -1209,7 +1212,7 @@ namespace ShakeCursor
                 text,
                 Font,
                 textRect,
-                fg,
+                _theme.TextPrimary,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
@@ -1503,15 +1506,17 @@ namespace ShakeCursor
                         }
                     }
 
-                    // Smoothly sliding active indicator
+                    // Smoothly sliding active indicator (elevated neutral pill)
                     RectangleF activeRect = new RectangleF(3.0f + _slideProgress * segW, 3.0f, segW, Height - 6.0f);
                     using (GraphicsPath ap = ThemePalette.CreateRoundedRectPath(activeRect.X, activeRect.Y, activeRect.Width, activeRect.Height, 5.0f))
                     {
-                        using (SolidBrush ab = new SolidBrush(_theme.AccentSoft))
+                        Color pillFill = _theme.IsDark ? Color.FromArgb(44, 44, 54) : Color.White;
+                        Color pillBorder = _theme.IsDark ? Color.FromArgb(66, 66, 80) : Color.FromArgb(216, 216, 224);
+                        using (SolidBrush ab = new SolidBrush(pillFill))
                         {
                             g.FillPath(ab, ap);
                         }
-                        using (Pen apPen = new Pen(Color.FromArgb(145, _theme.Accent), 1.0f))
+                        using (Pen apPen = new Pen(pillBorder, 1.0f))
                         {
                             g.DrawPath(apPen, ap);
                         }
@@ -1522,7 +1527,7 @@ namespace ShakeCursor
                         RectangleF segRect = new RectangleF(3.0f + i * segW, 3.0f, segW, Height - 6.0f);
                         bool isSel = (i == _selectedIndex);
                         string text = i < _labels.Length ? _labels[i] : _keys[i];
-                        Color fg = isSel ? (_theme.IsDark ? Color.White : _theme.AccentPressed) : _theme.TextSecondary;
+                        Color fg = isSel ? _theme.TextPrimary : _theme.TextSecondary;
                         using (Font f = new Font(Font.FontFamily, Font.Size, isSel ? FontStyle.Bold : FontStyle.Regular))
                         {
                             TextRenderer.DrawText(
@@ -1802,16 +1807,20 @@ namespace ShakeCursor
             RectangleF r = new RectangleF(rect.X + 0.5f, rect.Y + 0.5f, rect.Width - 1.5f, rect.Height - 1.5f);
             using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(r.X, r.Y, r.Width, r.Height, 11.0f))
             {
+                Color top = theme.IsDark ? Color.FromArgb(38, 38, 48) : Color.White;
+                Color bot = theme.IsDark ? Color.FromArgb(27, 27, 34) : Color.FromArgb(240, 240, 245);
+                Color rim = theme.IsDark ? Color.FromArgb(60, 60, 74) : Color.FromArgb(220, 220, 228);
+
                 using (LinearGradientBrush grad = new LinearGradientBrush(
                     r,
-                    theme.AccentHover,
-                    theme.AccentPressed,
-                    LinearGradientMode.ForwardDiagonal))
+                    top,
+                    bot,
+                    LinearGradientMode.Vertical))
                 {
                     g.FillPath(grad, path);
                 }
 
-                using (Pen innerRim = new Pen(Color.FromArgb(85, 255, 255, 255), 1.0f))
+                using (Pen innerRim = new Pen(rim, 1.0f))
                 {
                     g.DrawPath(innerRim, path);
                 }
@@ -1918,18 +1927,21 @@ namespace ShakeCursor
             RectangleF tileRect = new RectangleF(tx, ty, tileSize, tileSize);
             using (GraphicsPath tp = ThemePalette.CreateRoundedRectPath(tileRect.X, tileRect.Y, tileRect.Width, tileRect.Height, 7.0f))
             {
-                Color tileFill = _hovered ? _theme.AccentSoft : _theme.IconTileBg;
+                Color tileFill = _hovered ? _theme.SurfaceHover : _theme.IconTileBg;
                 using (SolidBrush tb = new SolidBrush(tileFill))
                 {
                     g.FillPath(tb, tp);
                 }
-                using (Pen tpen = new Pen(_hovered ? Color.FromArgb(90, _theme.Accent) : _theme.CardBorder, 1.0f))
+                Color tileBorder = _hovered
+                    ? (_theme.IsDark ? Color.FromArgb(58, 58, 70) : _theme.CardBorder)
+                    : _theme.CardBorder;
+                using (Pen tpen = new Pen(tileBorder, 1.0f))
                 {
                     g.DrawPath(tpen, tp);
                 }
             }
 
-            DrawIconGlyph(g, tx + tileSize / 2.0f, ty + tileSize / 2.0f, _hovered ? _theme.Accent : _theme.TextSecondary);
+            DrawIconGlyph(g, tx + tileSize / 2.0f, ty + tileSize / 2.0f, _hovered ? _theme.TextPrimary : _theme.TextSecondary);
 
             int textX = 52;
             int textW = Math.Max(40, _toggle.Left - textX - 10);
