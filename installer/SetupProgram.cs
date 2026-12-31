@@ -469,15 +469,6 @@ namespace ShakeCursor.Setup
             Controls.Add(card);
             y += card.Height + 14;
 
-            _lblStatus = new Label();
-            _lblStatus.Text = string.Empty;
-            _lblStatus.ForeColor = _theme.Success;
-            _lblStatus.BackColor = _theme.WindowBg;
-            _lblStatus.Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
-            _lblStatus.Location = new Point(pad + 2, y + 6);
-            _lblStatus.Size = new Size(216, 22);
-            Controls.Add(_lblStatus);
-
             _btnCancel = new ModernButton(_theme);
             _btnCancel.Text = Localizer.T("setup.btn_cancel");
             _btnCancel.Location = new Point(ClientSize.Width - pad - 92, y);
@@ -491,6 +482,16 @@ namespace ShakeCursor.Setup
             _btnPrimary.Size = new Size(118, 32);
             _btnPrimary.Click += OnPrimaryClick;
 
+            _lblStatus = new Label();
+            _lblStatus.Text = string.Empty;
+            _lblStatus.ForeColor = _theme.Success;
+            _lblStatus.BackColor = _theme.WindowBg;
+            _lblStatus.Font = new Font("Segoe UI", 8.8F, FontStyle.Bold);
+            _lblStatus.Location = new Point(pad + 2, y + 6);
+            _lblStatus.Size = new Size(Math.Max(80, _btnPrimary.Left - (pad + 2) - 10), 22);
+            _lblStatus.Visible = false;
+
+            Controls.Add(_lblStatus);
             Controls.Add(_btnPrimary);
             Controls.Add(_btnCancel);
 
@@ -543,11 +544,14 @@ namespace ShakeCursor.Setup
                     _tglLaunch.Checked);
 
                 _finished = true;
-                _lblStatus.Text = Localizer.T(_isUpdate ? "setup.done_update" : "setup.done_install");
                 _btnPrimary.Text = Localizer.T("footer.close");
                 _btnPrimary.Enabled = true;
                 _btnCancel.Visible = false;
                 _btnPrimary.Location = _btnCancel.Location;
+
+                _lblStatus.Text = Localizer.T(_isUpdate ? "setup.done_update" : "setup.done_install");
+                _lblStatus.Width = Math.Max(80, _btnPrimary.Left - _lblStatus.Left - 10);
+                _lblStatus.Visible = true;
 
                 if (_tglLaunch.Checked)
                 {
