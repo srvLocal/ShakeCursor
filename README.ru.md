@@ -11,7 +11,7 @@
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/Size-~197%20KB-18181C?style=flat-square" alt="Size ~197 KB" />
-  <img src="https://img.shields.io/badge/Tests-44%20passing-22C55E?style=flat-square" alt="44 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-45%20passing-22C55E?style=flat-square" alt="45 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -62,7 +62,7 @@
   - **`Ctrl + Alt + ← / →`** переносит курсор в центр соседнего монитора по кругу и подсвечивает его.
   - Плавная адаптация размера при переходе между мониторами с разным DPI (100% / 125% / 150%).
 - **Интерфейс Windows 11 и удобное меню в трее:** палитра Carbon Dark / Porcelain Light (автосинхронизация с темой Windows), нативные скруглённые углы, шапка статуса и **временная пауза** (`15 мин / 30 мин / 1 час`), переключатель **`Авто / RU / EN`** и меню **`Профиль ▾`** (экспорт JSON, импорт с валидацией, сброс по умолчанию).
-- **Графический установщик и портативный режим:** `ShakeCursor-Setup.exe` без прав администратора с ярлыком в «Пуск» и обычным удалением в Windows, либо портативный режим (пустой `portable.txt` рядом с `ShakeCursor.exe`).
+- **Графический установщик и портативный режим:** `ShakeCursor-Setup.exe` без прав администратора с ярлыком в «Пуск» и обычным удалением в Windows, настройка **«Показывать иконку в трее»** (повторный запуск открывает окно, выход — через меню **`Профиль ▾`**) и портативный режим (пустой `portable.txt` рядом с `ShakeCursor.exe`).
 
 ## Почему ShakeCursor?
 
@@ -96,7 +96,7 @@
 # Собрать dist\ShakeCursor.exe и dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Собрать и прогнать все 44 модульных теста
+# Собрать и прогнать все 45 модульных тестов
 .\build.ps1 -Test
 ```
 
@@ -119,7 +119,7 @@
 ```text
 src/         Исходники на C# 5 (Raw Input, DIBSection-оверлей, .ani-парсер, Fluent UI)
 installer/   Графический установщик и деинсталлятор со встроенным ShakeCursor.exe
-tests/       44 модульных теста (жест встряхивания, анимация, .ani, настройки, структуры)
+tests/       45 модульных тестов (жест встряхивания, анимация, .ani, настройки, структуры)
 assets/      Баннер репозитория и скриншоты интерфейса v1.6
 build.ps1    Скрипт сборки и тестов на встроенном .NET Framework 4.8 csc.exe
 ```

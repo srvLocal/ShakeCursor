@@ -183,8 +183,7 @@ namespace ShakeCursor
 
             _lblAuthor.Location = new Point(pad + 2, y + 1);
             _lblUpdates.Location = new Point(pad + 2, y + 17);
-            _lblProfileDot.Location = new Point(_lblUpdates.Right + 5, y + 17);
-            _lblProfile.Location = new Point(_lblProfileDot.Right + 5, y + 17);
+            PositionFooterLinks();
             _btnClose.Location = new Point(ClientSize.Width - pad - 96, y);
             _btnPreview.Location = new Point(_btnClose.Left - 158, y);
 
@@ -644,6 +643,7 @@ namespace ShakeCursor
             _lblProfile.MouseLeave += delegate { _lblProfile.ForeColor = _theme.TextSecondary; };
             _lblProfile.Click += OnProfileMenuClick;
             Controls.Add(_lblProfile);
+            PositionFooterLinks();
 
             BuildProfileMenu();
 
@@ -882,6 +882,16 @@ namespace ShakeCursor
             };
         }
 
+        private void PositionFooterLinks()
+        {
+            if (_lblUpdates == null || _lblProfileDot == null || _lblProfile == null)
+            {
+                return;
+            }
+            _lblProfileDot.Location = new Point(_lblUpdates.Left + _lblUpdates.PreferredWidth + 5, _lblUpdates.Top);
+            _lblProfile.Location = new Point(_lblProfileDot.Left + _lblProfileDot.PreferredWidth + 5, _lblUpdates.Top);
+        }
+
         private void OnProfileMenuClick(object sender, EventArgs e)
         {
             if (_profileMenu == null || _lblProfile == null)
@@ -889,12 +899,7 @@ namespace ShakeCursor
                 return;
             }
 
-            Point showAt = _lblProfile.PointToScreen(new Point(0, -_profileMenu.Height));
-            if (_profileMenu.Height <= 0)
-            {
-                showAt = _lblProfile.PointToScreen(new Point(0, -124));
-            }
-            _profileMenu.Show(showAt);
+            _profileMenu.Show(_lblProfile, new Point(0, -4), ToolStripDropDownDirection.AboveRight);
         }
 
         private void OnExportSettingsClick(object sender, EventArgs e)
@@ -942,7 +947,8 @@ namespace ShakeCursor
                     {
                         handler(imported);
                     }
-                    MessageBox.Show(this, Localizer.T("profile.import_ok"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    IWin32Window owner = (!IsDisposed && !Disposing) ? (IWin32Window)this : null;
+                    MessageBox.Show(owner, Localizer.T("profile.import_ok"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
         }
@@ -1016,6 +1022,7 @@ namespace ShakeCursor
             _checkingUpdates = true;
             _lblUpdates.Text = Localizer.T("update.checking");
             _lblUpdates.ForeColor = _theme.TextMuted;
+            PositionFooterLinks();
 
             const string currentVersion = "1.6.0.0";
             bool preferPortable = AppSettings.IsCurrentProcessPortable();
@@ -1033,6 +1040,7 @@ namespace ShakeCursor
                         _checkingUpdates = false;
                         _lblUpdates.Text = Localizer.T("footer.updates");
                         _lblUpdates.ForeColor = _theme.TextSecondary;
+                        PositionFooterLinks();
 
                         if (!res.Success)
                         {

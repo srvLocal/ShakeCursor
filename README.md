@@ -11,7 +11,7 @@
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/Size-~197%20KB-18181C?style=flat-square" alt="Size ~197 KB" />
-  <img src="https://img.shields.io/badge/Tests-44%20passing-22C55E?style=flat-square" alt="44 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-45%20passing-22C55E?style=flat-square" alt="45 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -62,7 +62,7 @@
   - **`Ctrl + Alt + ← / →`** jumps to the center of the adjacent monitor (wrapping around) and highlights the pointer.
   - Smoothly interpolates cursor size when crossing 100% / 125% / 150% displays.
 - **Windows 11 Fluent UI & tray menu:** Curated Carbon Dark / Porcelain Light palette (auto-syncs with Windows Light/Dark mode), native rounded corners, tray header with live status & **timed pause** (`15m / 30m / 1h`), instant **RU/EN** switcher, and **Profile ▾** menu (export JSON, validated import, reset to defaults).
-- **Graphical installer & portable mode:** Zero-admin `ShakeCursor-Setup.exe` with Start Menu shortcut and standard Windows uninstall support, plus optional portable mode (`portable.txt` next to `ShakeCursor.exe`).
+- **Graphical installer & portable mode:** Zero-admin `ShakeCursor-Setup.exe` with Start Menu shortcut and standard Windows uninstall support, optional **Show tray icon** toggle (reopen Settings by launching `ShakeCursor.exe` again; exit from **Profile ▾**), and portable mode (`portable.txt` next to `ShakeCursor.exe`).
 
 ## Why ShakeCursor?
 
@@ -96,7 +96,7 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 44 unit tests
+# Build and run all 45 unit tests
 .\build.ps1 -Test
 ```
 
@@ -119,7 +119,7 @@ If the process is ever force-killed mid-animation via Task Manager, simply relau
 ```text
 src/         Native C# 5 application source (Raw Input, DIBSection overlay, .ani parser, Fluent UI)
 installer/   Graphical Setup & Uninstaller embedding ShakeCursor.exe
-tests/       44 unit tests covering shake physics, animation, .ani parsing, settings, and layouts
+tests/       45 unit tests covering shake physics, animation, .ani parsing, settings, and layouts
 assets/      Repository banner and v1.6 UI screenshots
 build.ps1    Zero-dependency build & test script using built-in .NET Framework 4.8 csc.exe
 ```
