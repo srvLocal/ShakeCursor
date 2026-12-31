@@ -287,7 +287,7 @@ namespace ShakeCursor.Tests
                 AssertFalse(loaded.PauseInFullscreen, "PauseInFullscreen round-trip");
                 AssertEqual(10, loaded.Sensitivity, "Sensitivity should clamp to 10");
                 AssertEqual(7.0, loaded.MaxScale, "MaxScale should clamp to 7.0");
-                AssertEqual("MacOS", loaded.CursorStyle, "CursorStyle round-trip");
+                AssertEqual("Auto", loaded.CursorStyle, "CursorStyle normalizes to unified Auto mode");
                 AssertEqual(2, loaded.ExcludedProcesses.Count, "Duplicate process names should be deduplicated");
                 AssertEqual("cs2.exe", loaded.ExcludedProcesses[0], "Process name normalized and sorted");
                 AssertEqual("dota2.exe", loaded.ExcludedProcesses[1], "Process extension appended");
@@ -433,7 +433,7 @@ namespace ShakeCursor.Tests
                 AppSettings loaded = AppSettings.Load(tempFile);
                 AssertTrue(loaded.AutoDetectGames, "Missing AutoDetectGames in legacy JSON must default to true");
                 AssertTrue(loaded.AutoExcludedWhitelist != null && loaded.AutoExcludedWhitelist.Count == 0, "Missing AutoExcludedWhitelist must default to empty list");
-                AssertEqual("MacOS", loaded.CursorStyle, "Existing CursorStyle preserved");
+                AssertEqual("Auto", loaded.CursorStyle, "Legacy CursorStyle migrates to Auto");
                 AssertEqual(6, loaded.Sensitivity, "Existing Sensitivity preserved");
                 AssertEqual(1, loaded.ExcludedProcesses.Count, "Existing ExcludedProcesses preserved");
             }
@@ -452,8 +452,8 @@ namespace ShakeCursor.Tests
             AssertEqual("Auto", defaults.CursorStyle, "New settings default to Auto");
             AssertEqual("Auto", AppSettings.NormalizeCursorStyle("auto"), "Accepts Auto");
             AssertEqual("Auto", AppSettings.NormalizeCursorStyle("system"), "Migrates legacy System to Auto");
-            AssertEqual("Windows", AppSettings.NormalizeCursorStyle("windows"), "Accepts Windows");
-            AssertEqual("MacOS", AppSettings.NormalizeCursorStyle("MACOS"), "Accepts MacOS");
+            AssertEqual("Auto", AppSettings.NormalizeCursorStyle("windows"), "Migrates legacy Windows to Auto");
+            AssertEqual("Auto", AppSettings.NormalizeCursorStyle("MACOS"), "Migrates legacy MacOS to Auto");
             AssertEqual("Auto", AppSettings.NormalizeCursorStyle("unknown_style"), "Unknown falls back to Auto");
         }
 

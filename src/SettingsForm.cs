@@ -22,9 +22,7 @@ namespace ShakeCursor
         private ToggleSwitch _tglPauseFullscreen;
         private ToggleSwitch _tglAutoDetectGames;
 
-        private StyleCardButton _cardAuto;
-        private StyleCardButton _cardWindows;
-        private StyleCardButton _cardMacOs;
+        private CursorPreviewBanner _cursorBanner;
 
         private ModernSlider _sliderSensitivity;
         private Label _lblSensBadge;
@@ -72,7 +70,7 @@ namespace ShakeCursor
 
         private void RefreshAutoCursorPreview()
         {
-            if (_cardAuto == null)
+            if (_cursorBanner == null)
             {
                 return;
             }
@@ -84,23 +82,30 @@ namespace ShakeCursor
             }
 
             UserCursorMode mode = CustomCursorCapture.DetectUserCursorMode();
+            string title;
             string subtitle;
             if (mode == UserCursorMode.AccessibilityStyled)
             {
                 _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
-                subtitle = "Стиль Windows";
+                title = "Определён системный стиль Windows";
+                subtitle = "При встряхивании увеличивается твой цветной/тёмный курсор";
             }
             else if (mode == UserCursorMode.CustomFile)
             {
                 _previewUserCursor = CustomCursorCapture.CapturePreviewCursor(mode);
-                subtitle = "Твой кастомный";
+                string fileName = Path.GetFileName(CustomCursorCapture.GetConfiguredArrowCursorPath() ?? string.Empty);
+                title = string.IsNullOrEmpty(fileName)
+                    ? "Определён кастомный курсор"
+                    : "Определён кастомный курсор (" + fileName + ")";
+                subtitle = "При встряхивании увеличивается именно твой курсор";
             }
             else
             {
-                subtitle = "Умный выбор";
+                title = "Авторежим — стандартный курсор Windows";
+                subtitle = "Если поставишь кастомный курсор, программа подхватит его сама";
             }
 
-            _cardAuto.UpdatePreview(subtitle, _previewUserCursor);
+            _cursorBanner.UpdatePreview(title, subtitle, _previewUserCursor);
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -225,35 +230,17 @@ namespace ShakeCursor
             // Card 2: Внешний вид и отклик
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 202);
+            cardAppearance.Size = new Size(cardW, 168);
 
             AddCardHeader(cardAppearance, "Внешний вид и отклик", 16, 12);
 
-            int cardGap = 10;
-            int styleW = (cardW - 32 - cardGap * 2) / 3;
-            int styleY = 38;
-
-            _cardAuto = new StyleCardButton(_theme, "Auto", "Авто", "Умный выбор", null);
-            _cardAuto.Location = new Point(16, styleY);
-            _cardAuto.Size = new Size(styleW, 96);
-            _cardAuto.Click += OnStyleCardClick;
-
-            _cardWindows = new StyleCardButton(_theme, "Windows", "Windows 11", "Белый вектор", null);
-            _cardWindows.Location = new Point(16 + styleW + cardGap, styleY);
-            _cardWindows.Size = new Size(styleW, 96);
-            _cardWindows.Click += OnStyleCardClick;
-
-            _cardMacOs = new StyleCardButton(_theme, "MacOS", "macOS", "Чёрный вектор", null);
-            _cardMacOs.Location = new Point(16 + (styleW + cardGap) * 2, styleY);
-            _cardMacOs.Size = new Size(styleW, 96);
-            _cardMacOs.Click += OnStyleCardClick;
-
-            cardAppearance.Controls.Add(_cardAuto);
-            cardAppearance.Controls.Add(_cardWindows);
-            cardAppearance.Controls.Add(_cardMacOs);
+            _cursorBanner = new CursorPreviewBanner(_theme);
+            _cursorBanner.Location = new Point(16, 36);
+            _cursorBanner.Size = new Size(cardW - 32, 60);
+            cardAppearance.Controls.Add(_cursorBanner);
 
             // Sliders
-            int row1Y = 144;
+            int row1Y = 108;
             Label lblSens = new Label();
             lblSens.Text = "Чувствительность";
             lblSens.ForeColor = _theme.TextPrimary;
@@ -275,7 +262,7 @@ namespace ShakeCursor
             _lblSensBadge.Size = new Size(cardW - 398, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 171;
+            int row2Y = 136;
             Label lblScale = new Label();
             lblScale.Text = "Макс. размер";
             lblScale.ForeColor = _theme.TextPrimary;
@@ -427,6 +414,9 @@ namespace ShakeCursor
 
             Controls.Add(_btnPreview);
             Controls.Add(_btnClose);
+
+            // Keep bottom margin cleanly equal to side/top padding (18px)
+            ClientSize = new Size(540, y + 32 + pad);
         }
 
         private void AddCardHeader(Control card, string text, int x, int y)
@@ -539,21 +529,12 @@ namespace ShakeCursor
                 _sliderMaxScale.Value = scaleTick;
                 UpdateMaxScaleBadge(scaleTick / 2.0);
 
-                UpdateStyleCards(_settings.CursorStyle);
                 RefreshExclusionsList();
             }
             finally
             {
                 _loading = false;
             }
-        }
-
-        private void UpdateStyleCards(string styleKey)
-        {
-            string normalized = AppSettings.NormalizeCursorStyle(styleKey);
-            _cardAuto.Selected = string.Equals(normalized, "Auto", StringComparison.OrdinalIgnoreCase);
-            _cardWindows.Selected = string.Equals(normalized, "Windows", StringComparison.OrdinalIgnoreCase);
-            _cardMacOs.Selected = string.Equals(normalized, "MacOS", StringComparison.OrdinalIgnoreCase);
         }
 
         private void RefreshExclusionsList()
@@ -588,22 +569,6 @@ namespace ShakeCursor
         private void UpdateMaxScaleBadge(double scale)
         {
             _lblScaleBadge.Text = scale.ToString("0.0", CultureInfo.InvariantCulture) + "x";
-        }
-
-        private void OnStyleCardClick(object sender, EventArgs e)
-        {
-            StyleCardButton card = sender as StyleCardButton;
-            if (card == null)
-            {
-                return;
-            }
-
-            _settings.CursorStyle = AppSettings.NormalizeCursorStyle(card.StyleKey);
-            UpdateStyleCards(_settings.CursorStyle);
-            if (!_loading)
-            {
-                NotifySettingsChanged();
-            }
         }
 
         private void OnSensitivityChanged(object sender, EventArgs e)

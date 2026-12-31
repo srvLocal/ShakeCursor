@@ -193,15 +193,12 @@ namespace ShakeCursor
             // IMPORTANT: Capture the live cursor image BEFORE calling MagShowSystemCursor(false)!
             DisposeActiveCapturedCursor();
             _activeBaseCursorPx = CustomCursorCapture.GetCursorBaseSize();
-            if (string.Equals(_settings.CursorStyle, "Auto", StringComparison.OrdinalIgnoreCase))
+            UserCursorMode detectedMode = CustomCursorCapture.DetectUserCursorMode();
+            if (detectedMode != UserCursorMode.StandardWhite)
             {
-                UserCursorMode detectedMode = CustomCursorCapture.DetectUserCursorMode();
-                if (detectedMode != UserCursorMode.StandardWhite)
-                {
-                    _activeCapturedCursor = isPreview
-                        ? CustomCursorCapture.CapturePreviewCursor(detectedMode)
-                        : CustomCursorCapture.CaptureActiveCursor(detectedMode);
-                }
+                _activeCapturedCursor = isPreview
+                    ? CustomCursorCapture.CapturePreviewCursor(detectedMode)
+                    : CustomCursorCapture.CaptureActiveCursor(detectedMode);
             }
 
             _animation.Trigger(nowMs, _settings.MaxScale);
@@ -213,7 +210,7 @@ namespace ShakeCursor
             }
 
             // Flicker-free ordering: render & show overlay BEFORE hiding system cursor.
-            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor, _activeBaseCursorPx);
+            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, dpiScale, _activeCapturedCursor, _activeBaseCursorPx);
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -263,7 +260,7 @@ namespace ShakeCursor
             if (NativeMethods.GetCursorPos(out pt))
             {
                 double dpiScale = NativeMethods.GetDpiScaleAtPoint(pt.X, pt.Y);
-                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _settings.CursorStyle, _activeCapturedCursor, _activeBaseCursorPx);
+                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, dpiScale, _activeCapturedCursor, _activeBaseCursorPx);
             }
         }
 

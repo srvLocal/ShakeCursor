@@ -41,7 +41,7 @@ namespace ShakeCursor
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
         }
 
-        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, string style, CapturedCursor captured, int baseCursorPx)
+        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, CapturedCursor captured, int baseCursorPx)
         {
             if (_disposed || Handle == IntPtr.Zero)
             {
@@ -107,8 +107,7 @@ namespace ShakeCursor
                 }
                 else
                 {
-                    string fallbackStyle = string.Equals(style, "MacOS", StringComparison.OrdinalIgnoreCase) ? "MacOS" : "Windows";
-                    CursorRenderer.DrawArrow(g, padLeft, padTop, (float)actualHeight, fallbackStyle);
+                    CursorRenderer.DrawArrow(g, padLeft, padTop, (float)actualHeight, "Windows");
                 }
             }
 

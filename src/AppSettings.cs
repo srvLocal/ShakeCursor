@@ -97,15 +97,8 @@ namespace ShakeCursor
 
         public static string NormalizeCursorStyle(string raw)
         {
-            if (string.Equals(raw, "MacOS", StringComparison.OrdinalIgnoreCase))
-            {
-                return "MacOS";
-            }
-            if (string.Equals(raw, "Windows", StringComparison.OrdinalIgnoreCase))
-            {
-                return "Windows";
-            }
-            // "Auto", legacy "System", or unknown values map to Auto.
+            // Unified automatic mode: always detects the user's real cursor at runtime.
+            // Property is retained solely for backward compatibility with older settings.json files.
             return "Auto";
         }
 

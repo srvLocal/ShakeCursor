@@ -561,74 +561,31 @@ namespace ShakeCursor
         }
     }
 
-    public sealed class StyleCardButton : Control
+    public sealed class CursorPreviewBanner : Control
     {
         private readonly ThemePalette _theme;
-        private readonly string _styleKey;
-        private readonly string _title;
+        private string _title;
         private string _subtitle;
         private CapturedCursor _previewCursor;
-        private bool _selected;
-        private bool _hovered;
 
-        public string StyleKey
+        public void UpdatePreview(string title, string subtitle, CapturedCursor previewCursor)
         {
-            get { return _styleKey; }
-        }
-
-        public void UpdatePreview(string subtitle, CapturedCursor previewCursor)
-        {
-            _subtitle = subtitle;
-            _previewCursor = previewCursor;
-            Invalidate();
-        }
-
-        public bool Selected
-        {
-            get { return _selected; }
-            set
-            {
-                if (_selected != value)
-                {
-                    _selected = value;
-                    Invalidate();
-                }
-            }
-        }
-
-        public StyleCardButton(ThemePalette theme, string styleKey, string title, string subtitle, CapturedCursor previewCursor)
-        {
-            _theme = theme;
-            _styleKey = styleKey;
             _title = title;
             _subtitle = subtitle;
             _previewCursor = previewCursor;
+            Invalidate();
+        }
+
+        public CursorPreviewBanner(ThemePalette theme)
+        {
+            _theme = theme;
+            _title = "Авторежим";
+            _subtitle = string.Empty;
 
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
-                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
-            Size = new Size(150, 96);
-            Cursor = Cursors.Hand;
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(468, 60);
             BackColor = theme.CardBg;
-        }
-
-        protected override void OnMouseEnter(EventArgs e)
-        {
-            _hovered = true;
-            Invalidate();
-            base.OnMouseEnter(e);
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            _hovered = false;
-            Invalidate();
-            base.OnMouseLeave(e);
-        }
-
-        protected override void OnClick(EventArgs e)
-        {
-            Focus();
-            base.OnClick(e);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -642,112 +599,89 @@ namespace ShakeCursor
                 g.FillRectangle(outer, ClientRectangle);
             }
 
-            Color cardBg = _selected ? _theme.AccentSoft : (_hovered ? _theme.SurfaceHover : _theme.SurfaceSubtle);
-            Color borderColor = _selected ? _theme.Accent : (_hovered ? _theme.ToggleOffBorder : _theme.CardBorder);
-            float borderWidth = _selected ? 1.8f : 1.0f;
-
-            using (GraphicsPath cardPath = ThemePalette.CreateRoundedRectPath(1.0f, 1.0f, Width - 2.5f, Height - 2.5f, 9.0f))
+            using (GraphicsPath bannerPath = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 9.0f))
             {
-                using (SolidBrush fill = new SolidBrush(cardBg))
+                using (SolidBrush fill = new SolidBrush(_theme.SurfaceSubtle))
                 {
-                    g.FillPath(fill, cardPath);
+                    g.FillPath(fill, bannerPath);
                 }
-
-                // Preview stage box
-                RectangleF stage = new RectangleF(8.0f, 8.0f, Width - 16.0f, 48.0f);
-                using (GraphicsPath stagePath = ThemePalette.CreateRoundedRectPath(stage.X, stage.Y, stage.Width, stage.Height, 6.0f))
+                using (Pen borderPen = new Pen(_theme.CardBorder, 1.0f))
                 {
-                    using (SolidBrush stageFill = new SolidBrush(_theme.PreviewBg))
-                    {
-                        g.FillPath(stageFill, stagePath);
-                    }
-
-                    // Subtle dot grid inside preview stage
-                    using (SolidBrush dot = new SolidBrush(_theme.PreviewGridDot))
-                    {
-                        for (float dx = stage.X + 8; dx < stage.Right - 4; dx += 12)
-                        {
-                            for (float dy = stage.Y + 8; dy < stage.Bottom - 4; dy += 12)
-                            {
-                                g.FillEllipse(dot, dx, dy, 1.8f, 1.8f);
-                            }
-                        }
-                    }
-
-                    GraphicsState clipState = g.Save();
-                    g.SetClip(stagePath);
-
-                    if (_previewCursor != null && _previewCursor.Image != null)
-                    {
-                        float h = 30.0f;
-                        float cx = stage.Left + stage.Width / 2.0f;
-                        float cy = stage.Top + stage.Height / 2.0f - h * 0.45f + h * _previewCursor.HotspotRatioY;
-                        CursorRenderer.DrawCapturedCursor(g, cx, cy, h, _previewCursor);
-                    }
-                    else
-                    {
-                        float h = 31.0f;
-                        string drawStyle = string.Equals(_styleKey, "MacOS", StringComparison.OrdinalIgnoreCase) ? "MacOS" : "Windows";
-                        float ox = stage.Left + (stage.Width - h * 0.56f) / 2.0f;
-                        float oy = stage.Top + (stage.Height - h) / 2.0f + 1.0f;
-                        CursorRenderer.DrawArrow(g, ox, oy, h, drawStyle);
-                    }
-
-                    g.Restore(clipState);
-                }
-
-                // Selected check dot in top-right of card
-                if (_selected)
-                {
-                    float dotSize = 14.0f;
-                    float dx = Width - dotSize - 11.0f;
-                    float dy = 11.0f;
-                    using (SolidBrush badge = new SolidBrush(_theme.Accent))
-                    {
-                        g.FillEllipse(badge, dx, dy, dotSize, dotSize);
-                    }
-                    using (Pen check = new Pen(Color.White, 1.7f))
-                    {
-                        check.StartCap = LineCap.Round;
-                        check.EndCap = LineCap.Round;
-                        check.LineJoin = LineJoin.Round;
-                        g.DrawLines(check, new PointF[]
-                        {
-                            new PointF(dx + 3.6f, dy + 7.2f),
-                            new PointF(dx + 6.1f, dy + 9.7f),
-                            new PointF(dx + 10.4f, dy + 4.8f)
-                        });
-                    }
-                }
-
-                using (Pen borderPen = new Pen(borderColor, borderWidth))
-                {
-                    g.DrawPath(borderPen, cardPath);
+                    g.DrawPath(borderPen, bannerPath);
                 }
             }
 
-            using (Font titleFont = new Font("Segoe UI", 8.8F, FontStyle.Bold))
+            float stageSize = Height - 14.0f;
+            RectangleF stage = new RectangleF(8.0f, 7.0f, stageSize, stageSize);
+            using (GraphicsPath stagePath = ThemePalette.CreateRoundedRectPath(stage.X, stage.Y, stage.Width, stage.Height, 7.0f))
             {
-                Rectangle titleRect = new Rectangle(6, 58, Width - 12, 18);
+                using (SolidBrush stageFill = new SolidBrush(_theme.PreviewBg))
+                {
+                    g.FillPath(stageFill, stagePath);
+                }
+
+                using (SolidBrush dot = new SolidBrush(_theme.PreviewGridDot))
+                {
+                    for (float dx = stage.X + 8; dx < stage.Right - 4; dx += 11)
+                    {
+                        for (float dy = stage.Y + 8; dy < stage.Bottom - 4; dy += 11)
+                        {
+                            g.FillEllipse(dot, dx, dy, 1.7f, 1.7f);
+                        }
+                    }
+                }
+
+                GraphicsState clipState = g.Save();
+                g.SetClip(stagePath);
+
+                if (_previewCursor != null && _previewCursor.Image != null)
+                {
+                    float h = 29.0f;
+                    float cx = stage.Left + stage.Width / 2.0f;
+                    float cy = stage.Top + stage.Height / 2.0f - h * 0.45f + h * _previewCursor.HotspotRatioY;
+                    CursorRenderer.DrawCapturedCursor(g, cx, cy, h, _previewCursor);
+                }
+                else
+                {
+                    float h = 29.0f;
+                    float ox = stage.Left + (stage.Width - h * 0.56f) / 2.0f;
+                    float oy = stage.Top + (stage.Height - h) / 2.0f + 1.0f;
+                    CursorRenderer.DrawArrow(g, ox, oy, h, "Windows");
+                }
+
+                g.Restore(clipState);
+
+                using (Pen stageBorder = new Pen(_theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(stageBorder, stagePath);
+                }
+            }
+
+            int textX = (int)stage.Right + 13;
+            int textW = Math.Max(10, Width - textX - 12);
+
+            using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
+            {
+                Rectangle titleRect = new Rectangle(textX, 11, textW, 20);
                 TextRenderer.DrawText(
                     g,
                     _title,
                     titleFont,
                     titleRect,
-                    _selected ? (_theme.IsDark ? Color.White : _theme.AccentPressed) : _theme.TextPrimary,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    _theme.TextPrimary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
 
-            using (Font subFont = new Font("Segoe UI", 7.6F, FontStyle.Regular))
+            using (Font subFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
             {
-                Rectangle subRect = new Rectangle(4, 74, Width - 8, 16);
+                Rectangle subRect = new Rectangle(textX, 30, textW, 18);
                 TextRenderer.DrawText(
                     g,
                     _subtitle,
                     subFont,
                     subRect,
                     _theme.TextSecondary,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
         }
     }
