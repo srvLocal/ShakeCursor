@@ -419,7 +419,7 @@ namespace ShakeCursor
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             _cardAppearance = cardAppearance;
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 220);
+            cardAppearance.Size = new Size(cardW, 226);
 
             AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 10);
 
@@ -494,7 +494,7 @@ namespace ShakeCursor
             lblRingColor.ForeColor = _theme.TextPrimary;
             lblRingColor.BackColor = _theme.CardBg;
             lblRingColor.AutoSize = true;
-            lblRingColor.Location = new Point(16, row4Y + 4);
+            lblRingColor.Location = new Point(16, row4Y + 6);
 
             _ringColorPicker = new ColorSwatchPicker(_theme);
             _ringColorPicker.Location = new Point(156, row4Y);
@@ -503,7 +503,7 @@ namespace ShakeCursor
             _lblRingColorBadge = new Label();
             _lblRingColorBadge.ForeColor = _theme.TextSecondary;
             _lblRingColorBadge.BackColor = _theme.CardBg;
-            _lblRingColorBadge.Location = new Point(330, row4Y + 4);
+            _lblRingColorBadge.Location = new Point(330, row4Y + 5);
             _lblRingColorBadge.Size = new Size(cardW - 346, 18);
             _lblRingColorBadge.TextAlign = ContentAlignment.MiddleRight;
 

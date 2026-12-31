@@ -2210,7 +2210,7 @@ namespace ShakeCursor
 
     public sealed class ColorSwatchPicker : Control
     {
-        private const int SwatchSize = 20;
+        private const int SwatchSize = 18;
         private const int SwatchGap = 10;
 
         private readonly ThemePalette _theme;
@@ -2237,7 +2237,7 @@ namespace ShakeCursor
             _theme = theme;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            Size = new Size(_keys.Length * SwatchSize + (_keys.Length - 1) * SwatchGap + 8, 26);
+            Size = new Size(_keys.Length * SwatchSize + (_keys.Length - 1) * SwatchGap + 12, 28);
             Cursor = Cursors.Hand;
             BackColor = theme.CardBg;
         }
@@ -2259,7 +2259,7 @@ namespace ShakeCursor
 
         private RectangleF GetSwatchRect(int index)
         {
-            float x = 4.0f + index * (SwatchSize + SwatchGap);
+            float x = 6.0f + index * (SwatchSize + SwatchGap);
             float y = (Height - SwatchSize) / 2.0f;
             return new RectangleF(x, y, SwatchSize, SwatchSize);
         }
