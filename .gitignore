@@ -1,6 +1,10 @@
 dist/
+bin/
 obj/
 *.pdb
 *.tmp
+*.log
+settings.json
+portable.txt
 .vs/
 *.user
