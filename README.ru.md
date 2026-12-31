@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.1-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.1" />
+    <img src="https://img.shields.io/badge/Release-v1.7.2-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.2" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/build%20%26%20test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
-  <img src="https://img.shields.io/badge/Tests-51%20passing-22C55E?style=flat-square" alt="51 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-52%20passing-22C55E?style=flat-square" alt="52 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>Русский</strong>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.7.1</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.7.2</strong></a>
 </p>
 
 ---
@@ -104,7 +104,7 @@
 # Собрать dist\ShakeCursor.exe и dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Собрать и прогнать все 51 модульных тестов
+# Собрать и прогнать все 52 модульных тестов
 .\build.ps1 -Test
 ```
 

@@ -69,6 +69,7 @@ namespace ShakeCursor.Tests
             Run("Test_SpotlightOpacity_BoundsAndMonotonicity", Test_SpotlightOpacity_BoundsAndMonotonicity);
             Run("Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight", Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight);
             Run("Test_GameGuard_ElevatedShellProcesses_Detected", Test_GameGuard_ElevatedShellProcesses_Detected);
+            Run("Test_SpotlightRadialVeilFactor_SmoothAndBounded", Test_SpotlightRadialVeilFactor_SmoothAndBounded);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1109,9 +1110,9 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.1.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.1.0");
-            AssertEqual("1.7.1", AppVersion.Display, "AppVersion.Display must be 1.7.1");
-            AssertEqual("v1.7.1", AppVersion.Badge, "AppVersion.Badge must be v1.7.1 for build 1");
+            AssertEqual("1.7.2.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.2.0");
+            AssertEqual("1.7.2", AppVersion.Display, "AppVersion.Display must be 1.7.2");
+            AssertEqual("v1.7.2", AppVersion.Badge, "AppVersion.Badge must be v1.7.2 for build 2");
 
             AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
             AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
@@ -1228,6 +1229,24 @@ namespace ShakeCursor.Tests
             AssertTrue(GameGuard.IsElevatedShellProcess("SearchApp"), "SearchApp without .exe must be detected");
             AssertFalse(GameGuard.IsElevatedShellProcess("explorer.exe"), "explorer.exe must NOT be treated as elevated Start overlay");
             AssertFalse(GameGuard.IsElevatedShellProcess("notepad.exe"), "notepad.exe must NOT be treated as elevated Start overlay");
+        }
+
+        private static void Test_SpotlightRadialVeilFactor_SmoothAndBounded()
+        {
+            AssertEqual(0.0, AnimationStateMachine.ComputeRadialVeilFactor(0.0, 60.0, 120.0), "Center must be fully transparent");
+            AssertEqual(0.0, AnimationStateMachine.ComputeRadialVeilFactor(60.0, 60.0, 120.0), "Inner radius edge must be 0.0");
+            AssertEqual(1.0, AnimationStateMachine.ComputeRadialVeilFactor(120.0, 60.0, 120.0), "Outer radius edge must be 1.0");
+            AssertEqual(1.0, AnimationStateMachine.ComputeRadialVeilFactor(200.0, 60.0, 120.0), "Beyond outer radius must be 1.0");
+            AssertEqual(0.0, AnimationStateMachine.ComputeRadialVeilFactor(80.0, 100.0, 100.0), "Degenerate radii inside must return 0.0");
+            AssertEqual(1.0, AnimationStateMachine.ComputeRadialVeilFactor(105.0, 100.0, 100.0), "Degenerate radii outside must return 1.0");
+
+            double prev = 0.0;
+            for (int r = 61; r <= 120; r++)
+            {
+                double v = AnimationStateMachine.ComputeRadialVeilFactor(r, 60.0, 120.0);
+                AssertTrue(v >= prev && v <= 1.0, "Radial veil factor must be monotonic non-decreasing in [0,1]");
+                prev = v;
+            }
         }
     }
 }

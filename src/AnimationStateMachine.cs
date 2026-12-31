@@ -241,6 +241,21 @@ namespace ShakeCursor
             return t * t * (3.0 - 2.0 * t);
         }
 
+        public static double ComputeRadialVeilFactor(double dist, double innerRadius, double outerRadius)
+        {
+            if (dist <= innerRadius)
+            {
+                return 0.0;
+            }
+            if (dist >= outerRadius || outerRadius <= innerRadius)
+            {
+                return 1.0;
+            }
+
+            double t = (dist - innerRadius) / (outerRadius - innerRadius);
+            return t * t * (3.0 - 2.0 * t);
+        }
+
         private static double EaseOutCubic(double t)
         {
             double inv = 1.0 - t;

@@ -1,7 +1,5 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -9,13 +7,20 @@ namespace ShakeCursor
 {
     public sealed class SpotlightWindow : NativeWindow, IDisposable
     {
-        private static readonly Color DimColor = Color.FromArgb(148, 8, 10, 16);
+        private const int DimR = 8;
+        private const int DimG = 10;
+        private const int DimB = 16;
+        private const int MaxAlpha = 148;
+
+        private static readonly int[] VeilLut = BuildVeilLut();
+        private static readonly int DimPixel = VeilLut[255];
 
         private IntPtr _memDc;
         private IntPtr _hDib;
         private IntPtr _oldBitmap;
         private IntPtr _dibBits;
-        private Bitmap _dibBitmap;
+        private int[] _dimRow;
+        private int[] _patchRow;
         private int _monLeft;
         private int _monTop;
         private int _monWidth;
@@ -28,6 +33,41 @@ namespace ShakeCursor
         public bool IsSpotlightVisible
         {
             get { return _isVisible; }
+        }
+
+        public static int DimColorBgra
+        {
+            get { return DimPixel; }
+        }
+
+        public IntPtr SurfaceBits
+        {
+            get { return _dibBits; }
+        }
+
+        public int SurfaceWidth
+        {
+            get { return _monWidth; }
+        }
+
+        public int SurfaceHeight
+        {
+            get { return _monHeight; }
+        }
+
+        private static int[] BuildVeilLut()
+        {
+            int[] lut = new int[256];
+            lut[0] = 0;
+            for (int i = 1; i < 256; i++)
+            {
+                int a = (MaxAlpha * i + 127) / 255;
+                int pr = (DimR * a + 127) / 255;
+                int pg = (DimG * a + 127) / 255;
+                int pb = (DimB * a + 127) / 255;
+                lut[i] = (a << 24) | (pr << 16) | (pg << 8) | pb;
+            }
+            return lut;
         }
 
         public SpotlightWindow()
@@ -89,51 +129,81 @@ namespace ShakeCursor
             }
 
             double safeDpi = dpiScale > 0.0 ? dpiScale : 1.0;
-            int radius = (int)Math.Round((115.0 + Math.Max(0.0, cursorScale - 1.0) * 18.0) * safeDpi);
-            if (radius < 96) radius = 96;
-            if (radius > 360) radius = 360;
+            int outerR = (int)Math.Round((115.0 + Math.Max(0.0, cursorScale - 1.0) * 18.0) * safeDpi);
+            if (outerR < 96) outerR = 96;
+            if (outerR > 360) outerR = 360;
+            int innerR = (int)Math.Round(outerR * 0.52);
 
             int lx = cursorX - _monLeft;
             int ly = cursorY - _monTop;
             Rectangle fullBounds = new Rectangle(0, 0, _monWidth, _monHeight);
             Rectangle newHoleRect = Rectangle.Intersect(
                 fullBounds,
-                new Rectangle(lx - radius - 2, ly - radius - 2, (radius + 2) * 2, (radius + 2) * 2));
+                new Rectangle(lx - outerR - 2, ly - outerR - 2, (outerR + 2) * 2 + 1, (outerR + 2) * 2 + 1));
 
-            using (Graphics g = Graphics.FromImage(_dibBitmap))
+            // Pass 1: bit-exact restore of previous hole rectangle to DimPixel
+            if (_hasPrevHole && !_prevHoleRect.IsEmpty)
             {
-                g.CompositingMode = CompositingMode.SourceCopy;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-
-                if (_hasPrevHole && !_prevHoleRect.IsEmpty)
+                int prevLeft = _prevHoleRect.Left;
+                int prevWidth = _prevHoleRect.Width;
+                int prevBottom = _prevHoleRect.Bottom;
+                for (int y = _prevHoleRect.Top; y < prevBottom; y++)
                 {
-                    using (SolidBrush refill = new SolidBrush(DimColor))
-                    {
-                        g.FillRectangle(refill, _prevHoleRect);
-                    }
+                    IntPtr rowPtr = new IntPtr(_dibBits.ToInt64() + ((long)y * _monWidth + prevLeft) * 4);
+                    Marshal.Copy(_dimRow, 0, rowPtr, prevWidth);
+                }
+            }
+
+            // Pass 2: direct premultiplied BGRA radial cutout with zero GDI+ edge artifacts
+            if (!newHoleRect.IsEmpty)
+            {
+                int rectLeft = newHoleRect.Left;
+                int rectTop = newHoleRect.Top;
+                int rectRight = newHoleRect.Right;
+                int rectBottom = newHoleRect.Bottom;
+                int rectWidth = newHoleRect.Width;
+
+                if (_patchRow == null || _patchRow.Length < rectWidth)
+                {
+                    _patchRow = new int[rectWidth];
                 }
 
-                if (!newHoleRect.IsEmpty)
+                long innerRSq = (long)innerR * innerR;
+                long outerRSq = (long)outerR * outerR;
+                double dInner = innerR;
+                double dOuter = outerR;
+
+                for (int y = rectTop; y < rectBottom; y++)
                 {
-                    using (GraphicsPath path = new GraphicsPath())
+                    long dy = y - ly;
+                    long dySq = dy * dy;
+                    int idx = 0;
+
+                    for (int x = rectLeft; x < rectRight; x++)
                     {
-                        path.AddEllipse(lx - radius, ly - radius, radius * 2, radius * 2);
-                        using (PathGradientBrush pgb = new PathGradientBrush(path))
+                        long dx = x - lx;
+                        long distSq = dx * dx + dySq;
+                        if (distSq >= outerRSq)
                         {
-                            pgb.CenterPoint = new PointF(lx, ly);
-                            ColorBlend blend = new ColorBlend();
-                            blend.Colors = new Color[]
-                            {
-                                DimColor,
-                                Color.FromArgb(95, DimColor.R, DimColor.G, DimColor.B),
-                                Color.FromArgb(0, 0, 0, 0),
-                                Color.FromArgb(0, 0, 0, 0)
-                            };
-                            blend.Positions = new float[] { 0.0f, 0.18f, 0.48f, 1.0f };
-                            pgb.InterpolationColors = blend;
-                            g.FillPath(pgb, path);
+                            _patchRow[idx] = DimPixel;
                         }
+                        else if (distSq <= innerRSq)
+                        {
+                            _patchRow[idx] = 0;
+                        }
+                        else
+                        {
+                            double factor = AnimationStateMachine.ComputeRadialVeilFactor(Math.Sqrt((double)distSq), dInner, dOuter);
+                            int lutIndex = (int)Math.Round(factor * 255.0);
+                            if (lutIndex < 0) lutIndex = 0;
+                            if (lutIndex > 255) lutIndex = 255;
+                            _patchRow[idx] = VeilLut[lutIndex];
+                        }
+                        idx++;
                     }
+
+                    IntPtr rowPtr = new IntPtr(_dibBits.ToInt64() + ((long)y * _monWidth + rectLeft) * 4);
+                    Marshal.Copy(_patchRow, 0, rowPtr, rectWidth);
                 }
             }
 
@@ -231,7 +301,7 @@ namespace ShakeCursor
         private bool EnsureSurface(int monLeft, int monTop, int monWidth, int monHeight, out bool recreated)
         {
             recreated = false;
-            if (_dibBitmap != null && _memDc != IntPtr.Zero && _hDib != IntPtr.Zero &&
+            if (_memDc != IntPtr.Zero && _hDib != IntPtr.Zero && _dibBits != IntPtr.Zero &&
                 _monLeft == monLeft && _monTop == monTop &&
                 _monWidth == monWidth && _monHeight == monHeight)
             {
@@ -278,7 +348,6 @@ namespace ShakeCursor
                 }
 
                 _oldBitmap = NativeMethods.SelectObject(_memDc, _hDib);
-                _dibBitmap = new Bitmap(monWidth, monHeight, monWidth * 4, PixelFormat.Format32bppPArgb, _dibBits);
                 _monLeft = monLeft;
                 _monTop = monTop;
                 _monWidth = monWidth;
@@ -286,13 +355,16 @@ namespace ShakeCursor
                 _prevHoleRect = Rectangle.Empty;
                 _hasPrevHole = false;
 
-                using (Graphics g = Graphics.FromImage(_dibBitmap))
+                _dimRow = new int[monWidth];
+                for (int i = 0; i < monWidth; i++)
                 {
-                    g.CompositingMode = CompositingMode.SourceCopy;
-                    using (SolidBrush bg = new SolidBrush(DimColor))
-                    {
-                        g.FillRectangle(bg, 0, 0, _monWidth, _monHeight);
-                    }
+                    _dimRow[i] = DimPixel;
+                }
+
+                for (int y = 0; y < monHeight; y++)
+                {
+                    IntPtr rowPtr = new IntPtr(_dibBits.ToInt64() + (long)y * monWidth * 4);
+                    Marshal.Copy(_dimRow, 0, rowPtr, monWidth);
                 }
 
                 recreated = true;
@@ -314,12 +386,6 @@ namespace ShakeCursor
 
         private void DisposeSurface()
         {
-            if (_dibBitmap != null)
-            {
-                _dibBitmap.Dispose();
-                _dibBitmap = null;
-            }
-
             if (_oldBitmap != IntPtr.Zero && _memDc != IntPtr.Zero)
             {
                 NativeMethods.SelectObject(_memDc, _oldBitmap);
@@ -339,6 +405,8 @@ namespace ShakeCursor
             }
 
             _dibBits = IntPtr.Zero;
+            _dimRow = null;
+            _patchRow = null;
             _monLeft = 0;
             _monTop = 0;
             _monWidth = 0;
