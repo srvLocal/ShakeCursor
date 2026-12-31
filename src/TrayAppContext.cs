@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Reflection;
 using System.Threading;
@@ -32,9 +33,27 @@ namespace ShakeCursor
         private readonly Icon _pausedIcon;
         private readonly NotifyIcon _notifyIcon;
         private readonly ContextMenuStrip _trayMenu;
+        private ThemedMenuRenderer _menuRenderer;
+        private readonly TrayMenuHeaderControl _menuHeaderControl;
+        private readonly ToolStripControlHost _menuHeaderHost;
+        private readonly ToolStripMenuItem _menuUpdateAvailable;
         private readonly ToolStripMenuItem _menuSettings;
+        private readonly ToolStripMenuItem _menuPreview;
         private readonly ToolStripMenuItem _menuTogglePause;
+        private readonly ToolStripMenuItem _menuPauseTimed;
+        private readonly ToolStripMenuItem _menuPause15m;
+        private readonly ToolStripMenuItem _menuPause30m;
+        private readonly ToolStripMenuItem _menuPause1h;
+        private readonly ToolStripMenuItem _menuAutoStart;
+        private readonly ToolStripMenuItem _menuCheckUpdates;
         private readonly ToolStripMenuItem _menuExit;
+
+        private readonly System.Windows.Forms.Timer _pauseResumeTimer;
+        private readonly System.Windows.Forms.Timer _startupUpdateTimer;
+        private DateTime? _timedPauseUntilUtc;
+        private string _availableUpdateVersion;
+        private string _availableUpdateUrl;
+        private bool _checkingUpdates;
 
         private SettingsForm _settingsForm;
         private CapturedCursor _activeCapturedCursor;
@@ -99,27 +118,143 @@ namespace ShakeCursor
             _pausedIcon = CursorRenderer.CreateTrayIcon(true);
 
             _trayMenu = new ContextMenuStrip();
-            _trayMenu.Renderer = new ThemedMenuRenderer(_theme);
-            _trayMenu.ShowImageMargin = false;
+            _menuRenderer = new ThemedMenuRenderer(_theme);
+            _trayMenu.Renderer = _menuRenderer;
+            _trayMenu.ShowImageMargin = true;
+            _trayMenu.ShowCheckMargin = false;
+            _trayMenu.ImageScalingSize = new Size(16, 16);
+            _trayMenu.Padding = new Padding(5, 5, 5, 5);
+            _trayMenu.MinimumSize = new Size(226, 0);
             _trayMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
+            _menuHeaderControl = new TrayMenuHeaderControl(_theme);
+            _menuHeaderHost = new ToolStripControlHost(_menuHeaderControl);
+            _menuHeaderHost.AutoSize = false;
+            _menuHeaderHost.Margin = Padding.Empty;
+            _menuHeaderHost.Padding = Padding.Empty;
+            _menuHeaderHost.Size = new Size(216, 44);
+
+            Padding itemPad = new Padding(2, 4, 10, 4);
+
+            _menuUpdateAvailable = new ToolStripMenuItem();
+            _menuUpdateAvailable.Tag = TrayMenuIconKind.Update;
+            _menuUpdateAvailable.Font = new Font(_trayMenu.Font, FontStyle.Bold);
+            _menuUpdateAvailable.Padding = itemPad;
+            _menuUpdateAvailable.Visible = false;
+            _menuUpdateAvailable.Click += delegate { OpenPendingUpdateUrl(); };
+
             _menuSettings = new ToolStripMenuItem();
-            _menuSettings.Font = new Font(_menuSettings.Font, FontStyle.Bold);
-            _menuSettings.Padding = new Padding(8, 3, 14, 3);
+            _menuSettings.Tag = TrayMenuIconKind.Settings;
+            _menuSettings.Font = new Font(_trayMenu.Font, FontStyle.Bold);
+            _menuSettings.Padding = itemPad;
             _menuSettings.Click += delegate { ShowSettingsWindow(); };
 
+            _menuPreview = new ToolStripMenuItem();
+            _menuPreview.Tag = TrayMenuIconKind.Preview;
+            _menuPreview.Padding = itemPad;
+            _menuPreview.Click += delegate { MarshalToUi(delegate { OnPreviewRequested(); }); };
+
             _menuTogglePause = new ToolStripMenuItem();
-            _menuTogglePause.Padding = new Padding(8, 3, 14, 3);
+            _menuTogglePause.Tag = TrayMenuIconKind.Pause;
+            _menuTogglePause.Padding = itemPad;
             _menuTogglePause.Click += delegate { TogglePaused(); };
 
+            _menuPauseTimed = new ToolStripMenuItem();
+            _menuPauseTimed.Tag = TrayMenuIconKind.Clock;
+            _menuPauseTimed.Padding = itemPad;
+
+            _menuPause15m = new ToolStripMenuItem();
+            _menuPause15m.Tag = TrayMenuIconKind.Clock;
+            _menuPause15m.Padding = itemPad;
+            _menuPause15m.Click += delegate { StartTimedPause(15); };
+
+            _menuPause30m = new ToolStripMenuItem();
+            _menuPause30m.Tag = TrayMenuIconKind.Clock;
+            _menuPause30m.Padding = itemPad;
+            _menuPause30m.Click += delegate { StartTimedPause(30); };
+
+            _menuPause1h = new ToolStripMenuItem();
+            _menuPause1h.Tag = TrayMenuIconKind.Clock;
+            _menuPause1h.Padding = itemPad;
+            _menuPause1h.Click += delegate { StartTimedPause(60); };
+
+            _menuPauseTimed.DropDownItems.Add(_menuPause15m);
+            _menuPauseTimed.DropDownItems.Add(_menuPause30m);
+            _menuPauseTimed.DropDownItems.Add(_menuPause1h);
+
+            ToolStripDropDownMenu pauseDropDown = _menuPauseTimed.DropDown as ToolStripDropDownMenu;
+            if (pauseDropDown != null)
+            {
+                pauseDropDown.ShowImageMargin = true;
+                pauseDropDown.ShowCheckMargin = false;
+                pauseDropDown.ImageScalingSize = new Size(16, 16);
+                pauseDropDown.Padding = new Padding(5, 5, 5, 5);
+                pauseDropDown.Font = _trayMenu.Font;
+                pauseDropDown.Opening += delegate
+                {
+                    if (_menuRenderer != null)
+                    {
+                        _menuRenderer.NativeRoundedCorners = ThemePalette.ApplyMenuChrome(pauseDropDown.Handle, _theme.IsDark, _theme.MenuBorder);
+                    }
+                };
+            }
+
+            _menuAutoStart = new ToolStripMenuItem();
+            _menuAutoStart.Tag = TrayMenuIconKind.Autostart;
+            _menuAutoStart.CheckOnClick = false;
+            _menuAutoStart.Padding = itemPad;
+            _menuAutoStart.Click += delegate { ToggleAutoStartFromTray(); };
+
+            _menuCheckUpdates = new ToolStripMenuItem();
+            _menuCheckUpdates.Tag = TrayMenuIconKind.Refresh;
+            _menuCheckUpdates.Padding = itemPad;
+            _menuCheckUpdates.Click += delegate { CheckForUpdatesFromTray(); };
+
             _menuExit = new ToolStripMenuItem();
-            _menuExit.Padding = new Padding(8, 3, 14, 3);
+            _menuExit.Tag = TrayMenuIconKind.Exit;
+            _menuExit.Padding = itemPad;
             _menuExit.Click += delegate { ExitApplication(); };
 
+            ToolStripSeparator sep1 = new ToolStripSeparator();
+            sep1.Margin = new Padding(0, 2, 0, 2);
+            ToolStripSeparator sep2 = new ToolStripSeparator();
+            sep2.Margin = new Padding(0, 2, 0, 2);
+            ToolStripSeparator sep3 = new ToolStripSeparator();
+            sep3.Margin = new Padding(0, 2, 0, 2);
+
+            _trayMenu.Items.Add(_menuHeaderHost);
+            _trayMenu.Items.Add(sep1);
+            _trayMenu.Items.Add(_menuUpdateAvailable);
             _trayMenu.Items.Add(_menuSettings);
+            _trayMenu.Items.Add(_menuPreview);
             _trayMenu.Items.Add(_menuTogglePause);
-            _trayMenu.Items.Add(new ToolStripSeparator());
+            _trayMenu.Items.Add(_menuPauseTimed);
+            _trayMenu.Items.Add(sep2);
+            _trayMenu.Items.Add(_menuAutoStart);
+            _trayMenu.Items.Add(_menuCheckUpdates);
+            _trayMenu.Items.Add(sep3);
             _trayMenu.Items.Add(_menuExit);
+
+            _trayMenu.Opening += delegate
+            {
+                UpdateTrayStatus();
+                _menuRenderer.NativeRoundedCorners = ThemePalette.ApplyMenuChrome(_trayMenu.Handle, _theme.IsDark, _theme.MenuBorder);
+            };
+            _trayMenu.Opened += delegate
+            {
+                int w = Math.Max(216, _trayMenu.DisplayRectangle.Width);
+                _menuHeaderControl.Width = w;
+                _menuHeaderHost.Width = w;
+            };
+
+            _pauseResumeTimer = new System.Windows.Forms.Timer();
+            _pauseResumeTimer.Interval = 15000;
+            _pauseResumeTimer.Tick += OnPauseResumeTick;
+
+            _startupUpdateTimer = new System.Windows.Forms.Timer();
+            _startupUpdateTimer.Interval = 4000;
+            _startupUpdateTimer.Tick += OnStartupUpdateTick;
+            _startupUpdateTimer.Start();
 
             _notifyIcon = new NotifyIcon();
             _notifyIcon.ContextMenuStrip = _trayMenu;
@@ -185,7 +320,9 @@ namespace ShakeCursor
                 if (systemIsDark != _theme.IsDark)
                 {
                     _theme = ThemePalette.CreateCurrent();
-                    _trayMenu.Renderer = new ThemedMenuRenderer(_theme);
+                    _menuRenderer = new ThemedMenuRenderer(_theme);
+                    _trayMenu.Renderer = _menuRenderer;
+                    _menuHeaderControl.UpdateTheme(_theme);
                     RecreateSettingsFormIfOpen();
                 }
             });
@@ -637,6 +774,9 @@ namespace ShakeCursor
 
         private void TogglePaused()
         {
+            _timedPauseUntilUtc = null;
+            _pauseResumeTimer.Stop();
+
             _settings.Enabled = !_settings.Enabled;
             if (!_settings.Enabled && _animation.IsActive)
             {
@@ -653,6 +793,196 @@ namespace ShakeCursor
             }
         }
 
+        private void StartTimedPause(int minutes)
+        {
+            _timedPauseUntilUtc = DateTime.UtcNow.AddMinutes(minutes);
+            _settings.Enabled = false;
+            if (_animation.IsActive)
+            {
+                StopAnimationImmediately();
+            }
+            _detector.Reset();
+            _doubleTapDetector.Reset();
+            AppSettings.Save(_settings, _settingsPath);
+            if (!_pauseResumeTimer.Enabled)
+            {
+                _pauseResumeTimer.Start();
+            }
+            UpdateTrayStatus();
+
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
+        }
+
+        private void OnPauseResumeTick(object sender, EventArgs e)
+        {
+            if (!_timedPauseUntilUtc.HasValue || _settings.Enabled)
+            {
+                _timedPauseUntilUtc = null;
+                _pauseResumeTimer.Stop();
+                return;
+            }
+
+            if (DateTime.UtcNow >= _timedPauseUntilUtc.Value)
+            {
+                _timedPauseUntilUtc = null;
+                _pauseResumeTimer.Stop();
+                _settings.Enabled = true;
+                _detector.Reset();
+                _doubleTapDetector.Reset();
+                AppSettings.Save(_settings, _settingsPath);
+                UpdateTrayStatus();
+
+                if (_settingsForm != null && !_settingsForm.IsDisposed)
+                {
+                    _settingsForm.RefreshFromExternalChange();
+                }
+            }
+            else
+            {
+                UpdateTrayStatus();
+            }
+        }
+
+        private int GetTimedPauseRemainingMinutes()
+        {
+            if (_settings.Enabled || !_timedPauseUntilUtc.HasValue)
+            {
+                return 0;
+            }
+
+            TimeSpan remaining = _timedPauseUntilUtc.Value - DateTime.UtcNow;
+            if (remaining.TotalSeconds <= 0.0)
+            {
+                return 0;
+            }
+
+            return Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes));
+        }
+
+        private void ToggleAutoStartFromTray()
+        {
+            _settings.AutoStart = !_settings.AutoStart;
+            AppSettings.ApplyAutoStart(_settings.AutoStart, _exePath);
+            AppSettings.Save(_settings, _settingsPath);
+            UpdateTrayStatus();
+
+            if (_settingsForm != null && !_settingsForm.IsDisposed)
+            {
+                _settingsForm.RefreshFromExternalChange();
+            }
+        }
+
+        private void OpenPendingUpdateUrl()
+        {
+            if (string.IsNullOrEmpty(_availableUpdateUrl))
+            {
+                return;
+            }
+
+            try
+            {
+                Process.Start(_availableUpdateUrl);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("OpenPendingUpdateUrl", ex);
+            }
+        }
+
+        private void OnStartupUpdateTick(object sender, EventArgs e)
+        {
+            _startupUpdateTimer.Stop();
+            const string currentVersion = "1.5.0.0";
+            bool preferPortable = AppSettings.IsCurrentProcessPortable();
+            UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
+            {
+                if (_disposed || !res.Success || !res.UpdateAvailable)
+                {
+                    return;
+                }
+
+                MarshalToUi(delegate
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+                    _availableUpdateVersion = res.LatestVersion;
+                    _availableUpdateUrl = res.DirectDownloadUrl ?? res.ReleaseUrl;
+                    UpdateTrayStatus();
+                    if (_settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible)
+                    {
+                        _settingsForm.ShowUpdateBanner(_availableUpdateVersion, _availableUpdateUrl);
+                    }
+                });
+            });
+        }
+
+        private void CheckForUpdatesFromTray()
+        {
+            if (_checkingUpdates)
+            {
+                return;
+            }
+
+            _checkingUpdates = true;
+            const string currentVersion = "1.5.0.0";
+            bool preferPortable = AppSettings.IsCurrentProcessPortable();
+            UpdateChecker.CheckAsync(currentVersion, preferPortable, delegate(UpdateCheckResult res)
+            {
+                MarshalToUi(delegate
+                {
+                    _checkingUpdates = false;
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (!res.Success)
+                    {
+                        MessageBox.Show(Localizer.T("update.unavailable"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else if (res.UpdateAvailable)
+                    {
+                        _availableUpdateVersion = res.LatestVersion;
+                        _availableUpdateUrl = res.DirectDownloadUrl ?? res.ReleaseUrl;
+                        UpdateTrayStatus();
+
+                        if (_settingsForm != null && !_settingsForm.IsDisposed && _settingsForm.Visible)
+                        {
+                            _settingsForm.ShowUpdateBanner(_availableUpdateVersion, _availableUpdateUrl);
+                        }
+
+                        DialogResult dr = MessageBox.Show(
+                            Localizer.F("update.available", _availableUpdateVersion),
+                            "ShakeCursor",
+                            MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Information);
+                        if (dr == DialogResult.Yes)
+                        {
+                            OpenPendingUpdateUrl();
+                        }
+                    }
+                    else
+                    {
+                        MessageBox.Show(Localizer.F("update.latest", "1.5.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                });
+            });
+        }
+
+        private static string ClampTooltip(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return string.Empty;
+            }
+            return text.Length > 63 ? text.Substring(0, 63) : text;
+        }
+
         private void OnLanguageSwitchRequested(string newLanguageSetting)
         {
             _settings.Language = Localizer.NormalizeLanguageSetting(newLanguageSetting);
@@ -665,19 +995,48 @@ namespace ShakeCursor
         private void UpdateTrayStatus()
         {
             _menuSettings.Text = Localizer.T("tray.settings");
+            _menuPreview.Text = Localizer.T("tray.preview");
+            _menuPauseTimed.Text = Localizer.T("tray.pause_for");
+            _menuPause15m.Text = Localizer.T("tray.pause_15m");
+            _menuPause30m.Text = Localizer.T("tray.pause_30m");
+            _menuPause1h.Text = Localizer.T("tray.pause_1h");
+            _menuAutoStart.Text = Localizer.T("tray.autostart");
+            _menuAutoStart.Checked = _settings.AutoStart;
+            _menuCheckUpdates.Text = Localizer.T("tray.check_updates");
             _menuExit.Text = Localizer.T("tray.exit");
+
+            bool hasUpdate = !string.IsNullOrEmpty(_availableUpdateVersion);
+            _menuUpdateAvailable.Visible = hasUpdate;
+            if (hasUpdate)
+            {
+                _menuUpdateAvailable.Text = Localizer.F("tray.update_available", _availableUpdateVersion);
+            }
 
             if (_settings.Enabled)
             {
                 _notifyIcon.Icon = _activeIcon;
-                _notifyIcon.Text = Localizer.T("tray.active_tooltip");
+                _notifyIcon.Text = ClampTooltip(Localizer.T("tray.active_tooltip"));
                 _menuTogglePause.Text = Localizer.T("tray.pause");
+                _menuTogglePause.Tag = TrayMenuIconKind.Pause;
+                _menuHeaderControl.SetStatus(true, Localizer.T("status.active"));
             }
             else
             {
+                int remMin = GetTimedPauseRemainingMinutes();
                 _notifyIcon.Icon = _pausedIcon;
-                _notifyIcon.Text = Localizer.T("tray.paused_tooltip");
                 _menuTogglePause.Text = Localizer.T("tray.resume");
+                _menuTogglePause.Tag = TrayMenuIconKind.Play;
+
+                if (remMin > 0)
+                {
+                    _notifyIcon.Text = ClampTooltip(Localizer.F("tray.timed_pause_tooltip", remMin));
+                    _menuHeaderControl.SetStatus(false, Localizer.F("tray.status_timed_pause", remMin));
+                }
+                else
+                {
+                    _notifyIcon.Text = ClampTooltip(Localizer.T("tray.paused_tooltip"));
+                    _menuHeaderControl.SetStatus(false, Localizer.T("status.paused"));
+                }
             }
         }
 
@@ -799,6 +1158,10 @@ namespace ShakeCursor
 
             _notifyIcon.Visible = false;
             _notifyIcon.Dispose();
+            _pauseResumeTimer.Stop();
+            _pauseResumeTimer.Dispose();
+            _startupUpdateTimer.Stop();
+            _startupUpdateTimer.Dispose();
             _trayMenu.Dispose();
             _activeIcon.Dispose();
             _pausedIcon.Dispose();

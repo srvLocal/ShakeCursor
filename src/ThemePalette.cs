@@ -362,6 +362,48 @@ namespace ShakeCursor
             }
         }
 
+        public static bool ApplyMenuChrome(IntPtr hwnd, bool isDark, Color borderColor)
+        {
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            bool roundedApplied = false;
+            try
+            {
+                int darkValue = isDark ? 1 : 0;
+                NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_USE_IMMUTABLE_DARK_MODE, ref darkValue, sizeof(int));
+            }
+            catch
+            {
+                // Older Windows builds ignore this attribute
+            }
+
+            try
+            {
+                int roundValue = NativeMethods.DWMWCP_ROUND;
+                int hr = NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, ref roundValue, sizeof(int));
+                roundedApplied = (hr == 0);
+            }
+            catch
+            {
+                roundedApplied = false;
+            }
+
+            try
+            {
+                int colorRef = borderColor.R | (borderColor.G << 8) | (borderColor.B << 16);
+                NativeMethods.DwmSetWindowAttribute(hwnd, NativeMethods.DWMWA_BORDER_COLOR, ref colorRef, sizeof(int));
+            }
+            catch
+            {
+                // Older Windows builds ignore this attribute
+            }
+
+            return roundedApplied;
+        }
+
         public static GraphicsPath CreateRoundedRectPath(float x, float y, float width, float height, float radius)
         {
             GraphicsPath path = new GraphicsPath();

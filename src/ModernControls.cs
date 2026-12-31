@@ -2166,9 +2166,99 @@ namespace ShakeCursor
         }
     }
 
+    public enum TrayMenuIconKind
+    {
+        None,
+        Settings,
+        Preview,
+        Pause,
+        Play,
+        Clock,
+        Autostart,
+        Update,
+        Refresh,
+        Exit
+    }
+
+    public sealed class TrayMenuHeaderControl : Control
+    {
+        private ThemePalette _theme;
+        private readonly string _title = "ShakeCursor";
+        private readonly string _version = "v1.5";
+        private string _statusText = string.Empty;
+        private bool _isActive = true;
+
+        public TrayMenuHeaderControl(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = theme.MenuBg;
+            Size = new Size(216, 44);
+        }
+
+        public void UpdateTheme(ThemePalette theme)
+        {
+            _theme = theme;
+            BackColor = theme.MenuBg;
+            Invalidate();
+        }
+
+        public void SetStatus(bool isActive, string statusText)
+        {
+            _isActive = isActive;
+            _statusText = statusText ?? string.Empty;
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            using (SolidBrush bg = new SolidBrush(_theme.MenuBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            PremiumBadgeRenderer.DrawAppBadge(g, new Rectangle(8, 10, 24, 24), _theme);
+
+            using (Font titleFont = new Font("Segoe UI", 9.0F, FontStyle.Bold))
+            using (Font verFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
+            {
+                TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+                Size titleSize = TextRenderer.MeasureText(g, _title, titleFont, new Size(int.MaxValue, int.MaxValue), flags);
+                TextRenderer.DrawText(g, _title, titleFont, new Rectangle(40, 7, titleSize.Width + 2, 18), _theme.TextPrimary, flags);
+                int verX = 40 + titleSize.Width + 5;
+                int verW = Math.Max(10, Width - verX - 8);
+                TextRenderer.DrawText(g, _version, verFont, new Rectangle(verX, 8, verW, 17), _theme.TextMuted, flags | TextFormatFlags.EndEllipsis);
+            }
+
+            Color dotColor = _isActive ? _theme.Success : _theme.Warning;
+            using (SolidBrush dotBrush = new SolidBrush(dotColor))
+            {
+                g.FillEllipse(dotBrush, 41.0f, 29.5f, 6.5f, 6.5f);
+            }
+
+            using (Font statusFont = new Font("Segoe UI", 8.0F, FontStyle.Regular))
+            {
+                TextRenderer.DrawText(
+                    g,
+                    _statusText,
+                    statusFont,
+                    new Rectangle(52, 24, Math.Max(10, Width - 60), 17),
+                    _theme.TextSecondary,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            }
+        }
+    }
+
     public sealed class ThemedMenuRenderer : ToolStripProfessionalRenderer
     {
         private readonly ThemePalette _theme;
+
+        public bool NativeRoundedCorners { get; set; }
 
         public ThemedMenuRenderer(ThemePalette theme)
             : base(new ThemedColorTable(theme))
@@ -2185,8 +2275,23 @@ namespace ShakeCursor
             }
         }
 
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+        {
+            // Keep uniform menu background with no legacy image margin strip
+        }
+
+        protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+        {
+            // Custom vector checkmark is drawn in OnRenderMenuItemBackground
+        }
+
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
+            if (NativeRoundedCorners)
+            {
+                return;
+            }
+
             Rectangle r = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
             using (Pen pen = new Pen(_theme.MenuBorder, 1.0f))
             {
@@ -2194,35 +2299,230 @@ namespace ShakeCursor
             }
         }
 
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Rectangle r = e.ArrowRectangle;
+            float cx = r.Left + r.Width / 2.0f;
+            float cy = r.Top + r.Height / 2.0f;
+            Color fg = (e.Item != null && e.Item.Selected) ? _theme.TextPrimary : _theme.TextSecondary;
+            using (Pen pen = new Pen(fg, 1.4f))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                g.DrawLines(pen, new PointF[]
+                {
+                    new PointF(cx - 2.0f, cy - 3.6f),
+                    new PointF(cx + 1.8f, cy),
+                    new PointF(cx - 2.0f, cy + 3.6f)
+                });
+            }
+        }
+
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (!e.Item.Selected)
-            {
-                return;
-            }
+            TrayMenuIconKind icon = (e.Item.Tag is TrayMenuIconKind) ? (TrayMenuIconKind)e.Item.Tag : TrayMenuIconKind.None;
+            ToolStripMenuItem mi = e.Item as ToolStripMenuItem;
+            bool isChecked = (mi != null && mi.Checked);
 
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            RectangleF rect = new RectangleF(4.0f, 1.0f, e.Item.Width - 8.0f, e.Item.Height - 2.0f);
-            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(rect.X, rect.Y, rect.Width, rect.Height, 5.0f))
-            using (SolidBrush hover = new SolidBrush(_theme.MenuHover))
+
+            if (e.Item.Selected && e.Item.Enabled)
             {
-                g.FillPath(hover, path);
+                RectangleF rect = new RectangleF(1.0f, 1.0f, e.Item.Width - 2.0f, e.Item.Height - 2.0f);
+                Color hoverColor;
+                if (icon == TrayMenuIconKind.Exit)
+                {
+                    hoverColor = _theme.DangerSoft;
+                }
+                else if (icon == TrayMenuIconKind.Update)
+                {
+                    hoverColor = _theme.AccentSoft;
+                }
+                else
+                {
+                    hoverColor = _theme.MenuHover;
+                }
+
+                using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(rect.X, rect.Y, rect.Width, rect.Height, 6.0f))
+                using (SolidBrush hover = new SolidBrush(hoverColor))
+                {
+                    g.FillPath(hover, path);
+                }
+            }
+
+            if (icon != TrayMenuIconKind.None || isChecked)
+            {
+                Color fg;
+                if (isChecked)
+                {
+                    fg = _theme.Accent;
+                }
+                else if (icon == TrayMenuIconKind.Update)
+                {
+                    fg = _theme.Accent;
+                }
+                else if (icon == TrayMenuIconKind.Exit && e.Item.Selected)
+                {
+                    fg = _theme.DangerText;
+                }
+                else if (e.Item.Selected)
+                {
+                    fg = _theme.TextPrimary;
+                }
+                else
+                {
+                    fg = _theme.TextSecondary;
+                }
+
+                DrawMenuGlyph(g, 17.5f, e.Item.Height / 2.0f, icon, isChecked, fg);
+            }
+        }
+
+        private static void DrawMenuGlyph(Graphics g, float cx, float cy, TrayMenuIconKind icon, bool isChecked, Color color)
+        {
+            using (Pen p = new Pen(color, 1.35f))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                if (isChecked)
+                {
+                    g.DrawLines(p, new PointF[]
+                    {
+                        new PointF(cx - 4.2f, cy + 0.2f),
+                        new PointF(cx - 1.2f, cy + 3.4f),
+                        new PointF(cx + 4.4f, cy - 3.2f)
+                    });
+                    return;
+                }
+
+                switch (icon)
+                {
+                    case TrayMenuIconKind.Settings:
+                        g.DrawEllipse(p, cx - 4.1f, cy - 4.1f, 8.2f, 8.2f);
+                        g.DrawEllipse(p, cx - 1.8f, cy - 1.8f, 3.6f, 3.6f);
+                        g.DrawLine(p, cx, cy - 5.8f, cx, cy - 4.2f);
+                        g.DrawLine(p, cx, cy + 4.2f, cx, cy + 5.8f);
+                        g.DrawLine(p, cx - 5.8f, cy, cx - 4.2f, cy);
+                        g.DrawLine(p, cx + 4.2f, cy, cx + 5.8f, cy);
+                        g.DrawLine(p, cx - 4.1f, cy - 4.1f, cx - 3.0f, cy - 3.0f);
+                        g.DrawLine(p, cx + 3.0f, cy + 3.0f, cx + 4.1f, cy + 4.1f);
+                        g.DrawLine(p, cx + 4.1f, cy - 4.1f, cx + 3.0f, cy - 3.0f);
+                        g.DrawLine(p, cx - 3.0f, cy + 3.0f, cx - 4.1f, cy + 4.1f);
+                        break;
+
+                    case TrayMenuIconKind.Preview:
+                        g.DrawEllipse(p, cx - 5.2f, cy - 5.2f, 10.4f, 10.4f);
+                        g.DrawEllipse(p, cx - 2.0f, cy - 2.0f, 4.0f, 4.0f);
+                        break;
+
+                    case TrayMenuIconKind.Pause:
+                        using (SolidBrush b = new SolidBrush(color))
+                        {
+                            using (GraphicsPath l = ThemePalette.CreateRoundedRectPath(cx - 3.2f, cy - 4.2f, 1.8f, 8.4f, 0.9f))
+                            using (GraphicsPath r = ThemePalette.CreateRoundedRectPath(cx + 1.4f, cy - 4.2f, 1.8f, 8.4f, 0.9f))
+                            {
+                                g.FillPath(b, l);
+                                g.FillPath(b, r);
+                            }
+                        }
+                        break;
+
+                    case TrayMenuIconKind.Play:
+                        PointF[] tri = new PointF[]
+                        {
+                            new PointF(cx - 2.8f, cy - 4.4f),
+                            new PointF(cx + 4.0f, cy),
+                            new PointF(cx - 2.8f, cy + 4.4f)
+                        };
+                        g.DrawPolygon(p, tri);
+                        break;
+
+                    case TrayMenuIconKind.Clock:
+                        g.DrawEllipse(p, cx - 5.2f, cy - 5.2f, 10.4f, 10.4f);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx, cy - 3.0f),
+                            new PointF(cx, cy),
+                            new PointF(cx + 2.6f, cy + 1.2f)
+                        });
+                        break;
+
+                    case TrayMenuIconKind.Autostart:
+                        g.DrawArc(p, cx - 4.6f, cy - 4.0f, 9.2f, 9.2f, 305, 290);
+                        g.DrawLine(p, cx, cy - 5.4f, cx, cy - 1.0f);
+                        break;
+
+                    case TrayMenuIconKind.Update:
+                        g.DrawLine(p, cx, cy - 4.5f, cx, cy + 2.0f);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx - 2.8f, cy - 0.6f),
+                            new PointF(cx, cy + 2.2f),
+                            new PointF(cx + 2.8f, cy - 0.6f)
+                        });
+                        g.DrawLine(p, cx - 4.2f, cy + 4.6f, cx + 4.2f, cy + 4.6f);
+                        break;
+
+                    case TrayMenuIconKind.Refresh:
+                        g.DrawArc(p, cx - 4.6f, cy - 4.6f, 9.2f, 9.2f, 35, 285);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx + 1.8f, cy - 4.8f),
+                            new PointF(cx + 4.2f, cy - 2.6f),
+                            new PointF(cx + 1.5f, cy - 2.2f)
+                        });
+                        break;
+
+                    case TrayMenuIconKind.Exit:
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx - 1.0f, cy - 4.6f),
+                            new PointF(cx - 4.6f, cy - 4.6f),
+                            new PointF(cx - 4.6f, cy + 4.6f),
+                            new PointF(cx - 1.0f, cy + 4.6f)
+                        });
+                        g.DrawLine(p, cx - 1.6f, cy, cx + 4.6f, cy);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx + 2.2f, cy - 2.4f),
+                            new PointF(cx + 4.6f, cy),
+                            new PointF(cx + 2.2f, cy + 2.4f)
+                        });
+                        break;
+                }
             }
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            e.TextColor = _theme.TextPrimary;
+            TrayMenuIconKind icon = (e.Item.Tag is TrayMenuIconKind) ? (TrayMenuIconKind)e.Item.Tag : TrayMenuIconKind.None;
+            if (icon == TrayMenuIconKind.Update)
+            {
+                e.TextColor = _theme.Accent;
+            }
+            else if (icon == TrayMenuIconKind.Exit && e.Item.Selected)
+            {
+                e.TextColor = _theme.DangerText;
+            }
+            else
+            {
+                e.TextColor = _theme.TextPrimary;
+            }
             base.OnRenderItemText(e);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
             int y = e.Item.Height / 2;
-            using (Pen pen = new Pen(_theme.MenuBorder, 1.0f))
+            using (Pen pen = new Pen(_theme.Divider, 1.0f))
             {
-                e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
+                e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
             }
         }
 
