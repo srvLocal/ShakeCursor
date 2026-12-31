@@ -181,9 +181,12 @@ if ($Test) {
         (Join-Path $SrcDir 'DoubleTapDetector.cs'),
         (Join-Path $SrcDir 'MonitorNavigator.cs'),
         (Join-Path $SrcDir 'AnimationStateMachine.cs'),
+        (Join-Path $SrcDir 'AniCursorParser.cs'),
         (Join-Path $SrcDir 'GameDetector.cs'),
         (Join-Path $SrcDir 'GameGuard.cs'),
         (Join-Path $SrcDir 'CustomCursorCapture.cs'),
+        (Join-Path $SrcDir 'ThemePalette.cs'),
+        (Join-Path $SrcDir 'UpdateChecker.cs'),
         (Join-Path $SrcDir 'NativeMethods.cs'),
         (Join-Path $TestDir 'ShakeCursor.Tests.cs')
     )

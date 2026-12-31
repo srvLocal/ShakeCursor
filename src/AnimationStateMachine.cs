@@ -16,6 +16,7 @@ namespace ShakeCursor
         public const double HoldDurationMs = 450.0;
         public const double ShrinkDurationMs = 220.0;
         public const double FastShrinkDurationMs = 100.0;
+        public const double PulseDurationMs = 360.0;
 
         private AnimationPhase _phase;
         private double _currentScale;
@@ -23,7 +24,10 @@ namespace ShakeCursor
         private double _targetScale;
         private long _phaseStartMs;
         private double _phaseDurationMs;
+        private double _holdDurationMs = HoldDurationMs;
         private long _lastActivityMs;
+        private long _pulseStartMs = -10000;
+        private double _pulseProgress = 1.0;
 
         public AnimationPhase Phase
         {
@@ -38,6 +42,18 @@ namespace ShakeCursor
         public bool IsActive
         {
             get { return _phase != AnimationPhase.Idle; }
+        }
+
+        public double PulseProgress
+        {
+            get { return _pulseProgress; }
+        }
+
+        public void SetHoldDuration(double holdMs)
+        {
+            if (holdMs < 150.0) holdMs = 150.0;
+            if (holdMs > 2000.0) holdMs = 2000.0;
+            _holdDurationMs = holdMs;
         }
 
         public AnimationStateMachine()
@@ -55,6 +71,12 @@ namespace ShakeCursor
 
             if (_phase == AnimationPhase.Idle || _phase == AnimationPhase.Shrinking)
             {
+                if (_phase == AnimationPhase.Idle)
+                {
+                    _pulseStartMs = nowMs;
+                    _pulseProgress = 0.0;
+                }
+
                 double startScale = _phase == AnimationPhase.Idle ? 1.0 : _currentScale;
                 double fullSpan = Math.Max(0.01, clampedTarget - 1.0);
                 double remainingFraction = Math.Max(0.15, Math.Min(1.0, (clampedTarget - startScale) / fullSpan));
@@ -129,6 +151,7 @@ namespace ShakeCursor
             _startScale = 1.0;
             _targetScale = 1.0;
             _phaseDurationMs = 0.0;
+            _pulseProgress = 1.0;
         }
 
         public double Update(long nowMs)
@@ -136,7 +159,18 @@ namespace ShakeCursor
             if (_phase == AnimationPhase.Idle)
             {
                 _currentScale = 1.0;
+                _pulseProgress = 1.0;
                 return _currentScale;
+            }
+
+            if (_pulseStartMs >= 0)
+            {
+                double pElapsed = Math.Max(0.0, nowMs - _pulseStartMs);
+                _pulseProgress = Math.Min(1.0, pElapsed / PulseDurationMs);
+            }
+            else
+            {
+                _pulseProgress = 1.0;
             }
 
             if (_phase == AnimationPhase.Growing)
@@ -159,7 +193,7 @@ namespace ShakeCursor
             if (_phase == AnimationPhase.Holding)
             {
                 _currentScale = _targetScale;
-                if ((nowMs - _lastActivityMs) >= HoldDurationMs)
+                if ((nowMs - _lastActivityMs) >= _holdDurationMs)
                 {
                     _phase = AnimationPhase.Shrinking;
                     _startScale = _currentScale;

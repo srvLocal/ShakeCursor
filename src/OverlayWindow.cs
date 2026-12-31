@@ -41,7 +41,18 @@ namespace ShakeCursor
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
         }
 
-        public void RenderFrame(int cursorX, int cursorY, double scale, double maxScale, double dpiScale, CapturedCursor captured, int baseCursorPx)
+        public void RenderFrame(
+            int cursorX,
+            int cursorY,
+            double scale,
+            double maxScale,
+            double dpiScale,
+            CapturedCursor captured,
+            int baseCursorPx,
+            long animElapsedMs,
+            bool showLocateRing,
+            double pulseProgress,
+            Color ringAccentColor)
         {
             if (_disposed || Handle == IntPtr.Zero)
             {
@@ -57,33 +68,44 @@ namespace ShakeCursor
             double actualHeight = baseHeight * safeScale;
             double maxHeight = baseHeight * safeMaxScale;
 
-            bool useCaptured = captured != null && captured.Image != null;
+            CursorFrame activeFrame = captured != null ? captured.GetFrameAt(animElapsedMs) : null;
+            bool useCaptured = activeFrame != null && activeFrame.Image != null;
 
             int shadowMargin = (int)Math.Ceiling(maxHeight * 0.22) + 18;
+            bool drawRing = showLocateRing && pulseProgress < 1.0;
+            float ringMaxRadius = (float)(60.0 * safeDpi);
+            int ringMargin = drawRing ? ((int)Math.Ceiling(ringMaxRadius) + 14) : 0;
+
             int padLeft;
             int padTop;
+            int padRight;
+            int padBottom;
             int requiredWidth;
             int requiredHeight;
 
             if (useCaptured)
             {
-                double maxW = maxHeight * captured.AspectRatio;
-                int leftExtent = (int)Math.Ceiling(maxW * captured.HotspotRatioX);
-                int rightExtent = (int)Math.Ceiling(maxW * (1.0 - captured.HotspotRatioX));
-                int topExtent = (int)Math.Ceiling(maxHeight * captured.HotspotRatioY);
-                int bottomExtent = (int)Math.Ceiling(maxHeight * (1.0 - captured.HotspotRatioY));
+                double maxW = maxHeight * activeFrame.AspectRatio;
+                int leftExtent = (int)Math.Ceiling(maxW * activeFrame.HotspotRatioX);
+                int rightExtent = (int)Math.Ceiling(maxW * (1.0 - activeFrame.HotspotRatioX));
+                int topExtent = (int)Math.Ceiling(maxHeight * activeFrame.HotspotRatioY);
+                int bottomExtent = (int)Math.Ceiling(maxHeight * (1.0 - activeFrame.HotspotRatioY));
 
-                padLeft = leftExtent + shadowMargin;
-                padTop = topExtent + shadowMargin;
-                requiredWidth = padLeft + rightExtent + shadowMargin;
-                requiredHeight = padTop + bottomExtent + shadowMargin;
+                padLeft = Math.Max(leftExtent + shadowMargin, ringMargin);
+                padTop = Math.Max(topExtent + shadowMargin, ringMargin);
+                padRight = Math.Max(rightExtent + shadowMargin, ringMargin);
+                padBottom = Math.Max(bottomExtent + shadowMargin, ringMargin);
+                requiredWidth = padLeft + padRight;
+                requiredHeight = padTop + padBottom;
             }
             else
             {
-                padLeft = shadowMargin;
-                padTop = shadowMargin;
-                requiredWidth = (int)Math.Ceiling(maxHeight * CursorRenderer.ArrowWidthRatio) + shadowMargin * 2;
-                requiredHeight = (int)Math.Ceiling(maxHeight) + shadowMargin * 2;
+                padLeft = Math.Max(shadowMargin, ringMargin);
+                padTop = Math.Max(shadowMargin, ringMargin);
+                padRight = Math.Max((int)Math.Ceiling(maxHeight * CursorRenderer.ArrowWidthRatio) + shadowMargin, ringMargin);
+                padBottom = Math.Max((int)Math.Ceiling(maxHeight) + shadowMargin, ringMargin);
+                requiredWidth = padLeft + padRight;
+                requiredHeight = padTop + padBottom;
             }
 
             int targetWidth = ((requiredWidth + 63) / 64) * 64;
@@ -101,9 +123,14 @@ namespace ShakeCursor
             using (Graphics g = Graphics.FromImage(_cachedBitmap))
             {
                 g.Clear(Color.Transparent);
+                if (drawRing)
+                {
+                    CursorRenderer.DrawLocateRing(g, padLeft, padTop, ringMaxRadius, pulseProgress, ringAccentColor);
+                }
+
                 if (useCaptured)
                 {
-                    CursorRenderer.DrawCapturedCursor(g, padLeft, padTop, (float)actualHeight, captured);
+                    CursorRenderer.DrawCapturedCursor(g, padLeft, padTop, (float)actualHeight, activeFrame);
                 }
                 else
                 {

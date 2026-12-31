@@ -50,6 +50,12 @@ namespace ShakeCursor.Tests
             Run("Test_MonitorNavigator_WrapAndNegativeCoords", Test_MonitorNavigator_WrapAndNegativeCoords);
             Run("Test_Localizer_ResolveAndKeyParity", Test_Localizer_ResolveAndKeyParity);
             Run("Test_Settings_V12LegacyJson_DefaultsNewV13Fields", Test_Settings_V12LegacyJson_DefaultsNewV13Fields);
+            Run("Test_AniCursorParser_ParsesValidRiffWithPaddingAndLoops", Test_AniCursorParser_ParsesValidRiffWithPaddingAndLoops);
+            Run("Test_AniCursorParser_RejectsMalformedData", Test_AniCursorParser_RejectsMalformedData);
+            Run("Test_ThemePalette_DeriveAccentColors_ContrastSafe", Test_ThemePalette_DeriveAccentColors_ContrastSafe);
+            Run("Test_AppSettings_HoldPresetsAndV13LegacyJson", Test_AppSettings_HoldPresetsAndV13LegacyJson);
+            Run("Test_Animation_CustomHoldAndPulseProgress", Test_Animation_CustomHoldAndPulseProgress);
+            Run("Test_UpdateChecker_VersionComparisonAndJsonParsing", Test_UpdateChecker_VersionComparisonAndJsonParsing);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -747,6 +753,169 @@ namespace ShakeCursor.Tests
                     File.Delete(tempFile);
                 }
             }
+        }
+
+        private static void Test_AniCursorParser_ParsesValidRiffWithPaddingAndLoops()
+        {
+            using (MemoryStream ms = new MemoryStream())
+            using (BinaryWriter bw = new BinaryWriter(ms))
+            {
+                // Placeholder RIFF header
+                bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write((uint)0);
+                bw.Write(Encoding.ASCII.GetBytes("ACON"));
+
+                // anih chunk (36 bytes, jifRate = 6 -> 100ms)
+                bw.Write(Encoding.ASCII.GetBytes("anih"));
+                bw.Write((uint)36);
+                bw.Write((uint)36); // cbSize
+                bw.Write((uint)2);  // nFrames
+                bw.Write((uint)3);  // nSteps
+                bw.Write((uint)0);  // cx
+                bw.Write((uint)0);  // cy
+                bw.Write((uint)0);  // cBitCount
+                bw.Write((uint)0);  // cPlanes
+                bw.Write((uint)6);  // jifRate
+                bw.Write((uint)1);  // flags
+
+                // rate chunk (3 steps: 3, 6, 9 jiffies -> 50, 100, 150 ms)
+                bw.Write(Encoding.ASCII.GetBytes("rate"));
+                bw.Write((uint)12);
+                bw.Write((uint)3);
+                bw.Write((uint)6);
+                bw.Write((uint)9);
+
+                // seq chunk (0, 1, 0)
+                bw.Write(Encoding.ASCII.GetBytes("seq "));
+                bw.Write((uint)12);
+                bw.Write((uint)0);
+                bw.Write((uint)1);
+                bw.Write((uint)0);
+
+                // LIST fram with 2 icon blobs (first one odd length 5 bytes to test padding!)
+                byte[] icon1 = new byte[] { 1, 2, 3, 4, 5 };
+                byte[] icon2 = new byte[] { 6, 7, 8, 9 };
+                uint framPayloadSize = 4 + (8 + 6) + (8 + 4);
+                bw.Write(Encoding.ASCII.GetBytes("LIST"));
+                bw.Write(framPayloadSize);
+                bw.Write(Encoding.ASCII.GetBytes("fram"));
+
+                bw.Write(Encoding.ASCII.GetBytes("icon"));
+                bw.Write((uint)icon1.Length);
+                bw.Write(icon1);
+                bw.Write((byte)0); // RIFF word alignment pad
+
+                bw.Write(Encoding.ASCII.GetBytes("icon"));
+                bw.Write((uint)icon2.Length);
+                bw.Write(icon2);
+
+                byte[] bytes = ms.ToArray();
+                uint totalRiffSize = (uint)(bytes.Length - 8);
+                byte[] sizeBytes = BitConverter.GetBytes(totalRiffSize);
+                Buffer.BlockCopy(sizeBytes, 0, bytes, 4, 4);
+
+                ParsedAniData parsed = AniCursorParser.Parse(bytes);
+                AssertTrue(parsed != null, "Valid RIFF ACON should parse");
+                AssertEqual(2, parsed.IconBlobs.Count, "Two icon blobs extracted");
+                AssertEqual(5, parsed.IconBlobs[0].Length, "First odd-sized blob preserved");
+                AssertEqual(4, parsed.IconBlobs[1].Length, "Second blob preserved");
+                AssertEqual(3, parsed.StepDurationsMs.Length, "Three steps from seq/rate");
+                AssertEqual(50, parsed.StepDurationsMs[0], "Step 0 = 50ms");
+                AssertEqual(100, parsed.StepDurationsMs[1], "Step 1 = 100ms");
+                AssertEqual(150, parsed.StepDurationsMs[2], "Step 2 = 150ms");
+                AssertEqual(1, parsed.StepFrameIndices[1], "Step 1 maps to frame 1");
+
+                // Looping test: total cycle = 300ms
+                AssertEqual(0, AniCursorParser.GetStepIndexAtMs(parsed.StepDurationsMs, 10), "At 10ms -> step 0");
+                AssertEqual(1, AniCursorParser.GetStepIndexAtMs(parsed.StepDurationsMs, 80), "At 80ms -> step 1");
+                AssertEqual(2, AniCursorParser.GetStepIndexAtMs(parsed.StepDurationsMs, 200), "At 200ms -> step 2");
+                AssertEqual(0, AniCursorParser.GetStepIndexAtMs(parsed.StepDurationsMs, 310), "At 310ms wraps -> step 0");
+            }
+        }
+
+        private static void Test_AniCursorParser_RejectsMalformedData()
+        {
+            AssertTrue(AniCursorParser.Parse(null) == null, "Null returns null");
+            AssertTrue(AniCursorParser.Parse(new byte[] { 1, 2, 3 }) == null, "Too short returns null");
+            AssertTrue(AniCursorParser.Parse(Encoding.ASCII.GetBytes("WAVEfmt     ")) == null, "Wrong header returns null");
+        }
+
+        private static void Test_ThemePalette_DeriveAccentColors_ContrastSafe()
+        {
+            System.Drawing.Color acc;
+            System.Drawing.Color hov;
+            System.Drawing.Color pre;
+            System.Drawing.Color soft;
+
+            // Very dark red in dark mode must be lightened to stay visible
+            ThemePalette.DeriveAccentColors(System.Drawing.Color.FromArgb(40, 2, 2), true, out acc, out hov, out pre, out soft);
+            AssertTrue(acc.GetBrightness() >= 0.50f, "Dark-mode accent must stay legible even for dark input");
+
+            // Very bright yellow in light mode must be darkened for white-text button contrast
+            ThemePalette.DeriveAccentColors(System.Drawing.Color.FromArgb(255, 255, 200), false, out acc, out hov, out pre, out soft);
+            AssertTrue(acc.GetBrightness() <= 0.55f, "Light-mode accent must stay legible for white button text");
+
+            // Grayscale accent falls back to crisp Fluent blue
+            ThemePalette.DeriveAccentColors(System.Drawing.Color.FromArgb(120, 120, 120), true, out acc, out hov, out pre, out soft);
+            AssertTrue(acc.B > acc.R + 40, "Grayscale accent falls back to blue");
+        }
+
+        private static void Test_AppSettings_HoldPresetsAndV13LegacyJson()
+        {
+            AssertEqual(250.0, AppSettings.GetHoldDurationMs("Fast"), "Fast preset = 250ms");
+            AssertEqual(450.0, AppSettings.GetHoldDurationMs("Mac"), "Mac preset = 450ms");
+            AssertEqual(800.0, AppSettings.GetHoldDurationMs("Long"), "Long preset = 800ms");
+            AssertEqual("Mac", AppSettings.NormalizeHoldPreset("invalid"), "Unknown preset falls back to Mac");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v13_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                string v13Json = "{\"AutoDetectGames\":true,\"CursorStyle\":\"Auto\",\"Enabled\":true,\"Language\":\"ru\",\"MaxScale\":4.0,\"Sensitivity\":5}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(v13Json));
+
+                AppSettings loaded = AppSettings.Load(tempFile);
+                AssertFalse(loaded.ShowLocateRing, "Missing ShowLocateRing defaults to false");
+                AssertEqual("Mac", loaded.HoldDurationPreset, "Missing HoldDurationPreset defaults to Mac");
+            }
+            finally
+            {
+                if (File.Exists(tempFile))
+                {
+                    File.Delete(tempFile);
+                }
+            }
+        }
+
+        private static void Test_Animation_CustomHoldAndPulseProgress()
+        {
+            AnimationStateMachine anim = new AnimationStateMachine();
+            anim.SetHoldDuration(250.0);
+            anim.Trigger(0, 3.5);
+            AssertEqual(0.0, anim.PulseProgress, "Pulse starts at 0.0");
+
+            anim.Update(120);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Enters holding at 120ms");
+            AssertTrue(anim.PulseProgress > 0.25 && anim.PulseProgress < 0.45, "Pulse advances smoothly at 120ms");
+
+            anim.Update(260);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Still holding at 260ms (140ms into hold)");
+
+            anim.Update(380);
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Custom 250ms hold expires at 370ms (before 570ms)");
+            AssertEqual(1.0, anim.PulseProgress, "Pulse completes at 1.0 after 360ms");
+        }
+
+        private static void Test_UpdateChecker_VersionComparisonAndJsonParsing()
+        {
+            AssertTrue(UpdateChecker.IsNewerVersion("1.4.0.0", "v1.5.0"), "v1.5.0 > 1.4.0.0");
+            AssertTrue(UpdateChecker.IsNewerVersion("1.4.0.0", "v1.4.1-beta"), "v1.4.1-beta > 1.4.0.0");
+            AssertFalse(UpdateChecker.IsNewerVersion("1.4.0.0", "v1.4.0"), "v1.4.0 == 1.4.0.0");
+            AssertFalse(UpdateChecker.IsNewerVersion("1.4.0.0", "v1.3.9"), "v1.3.9 < 1.4.0.0");
+            AssertFalse(UpdateChecker.IsNewerVersion("1.4.0.0", "not-a-version"), "Invalid tag returns false");
+
+            string sampleJson = "{\"tag_name\":\"v1.5.0\",\"html_url\":\"https:\\/\\/github.com\\/SystemFix\\/ShakeCursor\\/releases\\/tag\\/v1.5.0\"}";
+            AssertEqual("v1.5.0", UpdateChecker.ExtractJsonStringField(sampleJson, "tag_name"), "Extracts tag_name");
+            AssertEqual("https://github.com/SystemFix/ShakeCursor/releases/tag/v1.5.0", UpdateChecker.ExtractJsonStringField(sampleJson, "html_url"), "Extracts and unescapes html_url");
         }
     }
 }

@@ -1239,6 +1239,182 @@ namespace ShakeCursor
         }
     }
 
+    public sealed class SegmentedControl : Control
+    {
+        private readonly ThemePalette _theme;
+        private string[] _keys = new string[0];
+        private string[] _labels = new string[0];
+        private int _selectedIndex;
+        private int _hoverIndex = -1;
+
+        public event EventHandler SelectedKeyChanged;
+
+        public string SelectedKey
+        {
+            get
+            {
+                if (_selectedIndex >= 0 && _selectedIndex < _keys.Length)
+                {
+                    return _keys[_selectedIndex];
+                }
+                return string.Empty;
+            }
+        }
+
+        public SegmentedControl(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(310, 28);
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 8.2F, FontStyle.Regular);
+            BackColor = theme.CardBg;
+        }
+
+        public void SetOptions(string[] keys, string[] labels)
+        {
+            _keys = keys ?? new string[0];
+            _labels = labels ?? new string[0];
+            if (_selectedIndex >= _keys.Length)
+            {
+                _selectedIndex = 0;
+            }
+            Invalidate();
+        }
+
+        public void SetSelectedKeySilently(string key)
+        {
+            for (int i = 0; i < _keys.Length; i++)
+            {
+                if (string.Equals(_keys[i], key, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedIndex = i;
+                    Invalidate();
+                    return;
+                }
+            }
+        }
+
+        private int HitTestIndex(int x)
+        {
+            if (_keys.Length == 0 || Width <= 0)
+            {
+                return -1;
+            }
+            int idx = (int)((x / (double)Width) * _keys.Length);
+            if (idx < 0) idx = 0;
+            if (idx >= _keys.Length) idx = _keys.Length - 1;
+            return idx;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int idx = HitTestIndex(e.X);
+            if (idx != _hoverIndex)
+            {
+                _hoverIndex = idx;
+                Invalidate();
+            }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            if (_hoverIndex != -1)
+            {
+                _hoverIndex = -1;
+                Invalidate();
+            }
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                int idx = HitTestIndex(e.X);
+                if (idx >= 0 && idx != _selectedIndex)
+                {
+                    _selectedIndex = idx;
+                    Invalidate();
+                    EventHandler handler = SelectedKeyChanged;
+                    if (handler != null)
+                    {
+                        handler(this, EventArgs.Empty);
+                    }
+                }
+            }
+            base.OnMouseClick(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.CardBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            using (GraphicsPath track = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 7.0f))
+            {
+                using (SolidBrush trackFill = new SolidBrush(_theme.PreviewBg))
+                {
+                    g.FillPath(trackFill, track);
+                }
+
+                if (_keys.Length > 0)
+                {
+                    float segW = (Width - 6.0f) / _keys.Length;
+                    for (int i = 0; i < _keys.Length; i++)
+                    {
+                        RectangleF segRect = new RectangleF(3.0f + i * segW, 3.0f, segW, Height - 6.0f);
+                        bool isSel = (i == _selectedIndex);
+                        bool isHov = (i == _hoverIndex);
+
+                        if (isSel || isHov)
+                        {
+                            using (GraphicsPath sp = ThemePalette.CreateRoundedRectPath(segRect.X, segRect.Y, segRect.Width, segRect.Height, 5.0f))
+                            using (SolidBrush sb = new SolidBrush(isSel ? _theme.AccentSoft : _theme.SurfaceHover))
+                            {
+                                g.FillPath(sb, sp);
+                            }
+                            if (isSel)
+                            {
+                                using (GraphicsPath sp = ThemePalette.CreateRoundedRectPath(segRect.X, segRect.Y, segRect.Width, segRect.Height, 5.0f))
+                                using (Pen spPen = new Pen(Color.FromArgb(145, _theme.Accent), 1.0f))
+                                {
+                                    g.DrawPath(spPen, sp);
+                                }
+                            }
+                        }
+
+                        string text = i < _labels.Length ? _labels[i] : _keys[i];
+                        Color fg = isSel ? (_theme.IsDark ? Color.White : _theme.AccentPressed) : _theme.TextSecondary;
+                        using (Font f = new Font(Font.FontFamily, Font.Size, isSel ? FontStyle.Bold : FontStyle.Regular))
+                        {
+                            TextRenderer.DrawText(
+                                g,
+                                text,
+                                f,
+                                Rectangle.Round(segRect),
+                                fg,
+                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                        }
+                    }
+                }
+
+                using (Pen borderPen = new Pen(_theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(borderPen, track);
+                }
+            }
+        }
+    }
+
     public sealed class ThemedMenuRenderer : ToolStripProfessionalRenderer
     {
         private readonly ThemePalette _theme;

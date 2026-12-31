@@ -24,6 +24,7 @@ namespace ShakeCursor
         private ToggleSwitch _tglAutoDetectGames;
         private ToggleSwitch _tglDoubleCtrl;
         private ToggleSwitch _tglTeleport;
+        private ToggleSwitch _tglLocateRing;
 
         private CursorPreviewBanner _cursorBanner;
 
@@ -31,12 +32,15 @@ namespace ShakeCursor
         private Label _lblSensBadge;
         private ModernSlider _sliderMaxScale;
         private Label _lblScaleBadge;
+        private SegmentedControl _segHoldPreset;
 
         private ExclusionsListControl _exclusionsList;
         private ModernButton _btnScanGames;
         private ModernButton _btnAddRunning;
         private ModernButton _btnAddManual;
 
+        private Label _lblUpdates;
+        private bool _checkingUpdates;
         private ModernButton _btnPreview;
         private ModernButton _btnClose;
 
@@ -212,15 +216,15 @@ namespace ShakeCursor
 
             y += 58;
 
-            // Card 1: General (5 clean rows)
+            // Card 1: General (6 clean compact rows)
             RoundedCardPanel cardGeneral = new RoundedCardPanel(_theme);
             cardGeneral.Location = new Point(pad, y);
-            cardGeneral.Size = new Size(cardW, 246);
+            cardGeneral.Size = new Size(cardW, 276);
 
             AddCardHeader(cardGeneral, Localizer.T("card.general"), 16, 10);
 
-            int rowH = 42;
-            int gy = 34;
+            int rowH = 40;
+            int gy = 32;
             _tglAutoStart = AddToggleRow(
                 cardGeneral,
                 Localizer.T("general.autostart.title"),
@@ -258,15 +262,23 @@ namespace ShakeCursor
                 Localizer.T("general.teleport.title"),
                 Localizer.T("general.teleport.sub"),
                 gy,
+                true);
+            gy += rowH;
+
+            _tglLocateRing = AddToggleRow(
+                cardGeneral,
+                Localizer.T("general.ring.title"),
+                Localizer.T("general.ring.sub"),
+                gy,
                 false);
 
             Controls.Add(cardGeneral);
-            y += cardGeneral.Height + 12;
+            y += cardGeneral.Height + 10;
 
             // Card 2: Appearance & Response
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             cardAppearance.Location = new Point(pad, y);
-            cardAppearance.Size = new Size(cardW, 166);
+            cardAppearance.Size = new Size(cardW, 196);
 
             AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 16, 10);
 
@@ -319,32 +331,50 @@ namespace ShakeCursor
             _lblScaleBadge.Size = new Size(cardW - 398, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
+            int row3Y = 160;
+            Label lblHold = new Label();
+            lblHold.Text = Localizer.T("slider.hold");
+            lblHold.ForeColor = _theme.TextPrimary;
+            lblHold.BackColor = _theme.CardBg;
+            lblHold.AutoSize = true;
+            lblHold.Location = new Point(16, row3Y + 5);
+
+            _segHoldPreset = new SegmentedControl(_theme);
+            _segHoldPreset.Location = new Point(156, row3Y);
+            _segHoldPreset.Size = new Size(cardW - 172, 26);
+            _segHoldPreset.SetOptions(
+                new string[] { "Fast", "Mac", "Long" },
+                new string[] { Localizer.T("hold.fast"), Localizer.T("hold.mac"), Localizer.T("hold.long") });
+            _segHoldPreset.SelectedKeyChanged += OnControlChanged;
+
             cardAppearance.Controls.Add(lblSens);
             cardAppearance.Controls.Add(_sliderSensitivity);
             cardAppearance.Controls.Add(_lblSensBadge);
             cardAppearance.Controls.Add(lblScale);
             cardAppearance.Controls.Add(_sliderMaxScale);
             cardAppearance.Controls.Add(_lblScaleBadge);
+            cardAppearance.Controls.Add(lblHold);
+            cardAppearance.Controls.Add(_segHoldPreset);
 
             Controls.Add(cardAppearance);
-            y += cardAppearance.Height + 12;
+            y += cardAppearance.Height + 10;
 
             // Card 3: Exclusions
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
             cardExcl.Location = new Point(pad, y);
-            cardExcl.Size = new Size(cardW, 146);
+            cardExcl.Size = new Size(cardW, 138);
 
             AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 16, 10);
 
             _exclusionsList = new ExclusionsListControl(_theme);
             _exclusionsList.EmptyText = Localizer.T("excl.empty");
             _exclusionsList.AutoBadgeText = Localizer.T("excl.auto_badge");
-            _exclusionsList.Location = new Point(16, 32);
-            _exclusionsList.Size = new Size(cardW - 32, 68);
+            _exclusionsList.Location = new Point(16, 31);
+            _exclusionsList.Size = new Size(cardW - 32, 62);
             _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
             cardExcl.Controls.Add(_exclusionsList);
 
-            int btnY = 108;
+            int btnY = 100;
             int innerW = cardW - 32;
             int bGap = 8;
             int btnW = (innerW - bGap * 2) / 3;
@@ -377,13 +407,24 @@ namespace ShakeCursor
 
             // Footer
             Label lblAuthor = new Label();
-            lblAuthor.Text = "ShakeCursor v1.3 · SystemFix";
-            lblAuthor.Font = new Font("Segoe UI", 8.5F, FontStyle.Regular);
+            lblAuthor.Text = "ShakeCursor v1.4 · SystemFix";
+            lblAuthor.Font = new Font("Segoe UI", 8.4F, FontStyle.Regular);
             lblAuthor.ForeColor = _theme.TextMuted;
             lblAuthor.BackColor = _theme.WindowBg;
             lblAuthor.AutoSize = true;
-            lblAuthor.Location = new Point(pad + 2, y + 7);
+            lblAuthor.Location = new Point(pad + 2, y + 1);
             Controls.Add(lblAuthor);
+
+            _lblUpdates = new Label();
+            _lblUpdates.Text = Localizer.T("footer.updates");
+            _lblUpdates.Font = new Font("Segoe UI", 8.1F, FontStyle.Underline);
+            _lblUpdates.ForeColor = _theme.Accent;
+            _lblUpdates.BackColor = _theme.WindowBg;
+            _lblUpdates.Cursor = Cursors.Hand;
+            _lblUpdates.AutoSize = true;
+            _lblUpdates.Location = new Point(pad + 2, y + 17);
+            _lblUpdates.Click += OnCheckUpdatesClick;
+            Controls.Add(_lblUpdates);
 
             _btnClose = new ModernButton(_theme);
             _btnClose.Text = Localizer.T("footer.close");
@@ -488,6 +529,8 @@ namespace ShakeCursor
                 _tglAutoDetectGames.SetCheckedSilently(_settings.AutoDetectGames);
                 _tglDoubleCtrl.SetCheckedSilently(_settings.DoubleCtrlLocate);
                 _tglTeleport.SetCheckedSilently(_settings.MonitorTeleportHotkey);
+                _tglLocateRing.SetCheckedSilently(_settings.ShowLocateRing);
+                _segHoldPreset.SetSelectedKeySilently(_settings.HoldDurationPreset);
 
                 _sliderSensitivity.Value = _settings.Sensitivity;
                 UpdateSensitivityBadge(_settings.Sensitivity);
@@ -549,11 +592,77 @@ namespace ShakeCursor
             _settings.AutoDetectGames = _tglAutoDetectGames.Checked;
             _settings.DoubleCtrlLocate = _tglDoubleCtrl.Checked;
             _settings.MonitorTeleportHotkey = _tglTeleport.Checked;
+            _settings.ShowLocateRing = _tglLocateRing.Checked;
+            _settings.HoldDurationPreset = AppSettings.NormalizeHoldPreset(_segHoldPreset.SelectedKey);
             _settings.Sensitivity = _sliderSensitivity.Value;
             _settings.MaxScale = _sliderMaxScale.Value / 2.0;
             _settings.Normalize();
 
             NotifySettingsChanged();
+        }
+
+        private void OnCheckUpdatesClick(object sender, EventArgs e)
+        {
+            if (_checkingUpdates)
+            {
+                return;
+            }
+
+            _checkingUpdates = true;
+            _lblUpdates.Text = Localizer.T("update.checking");
+            _lblUpdates.ForeColor = _theme.TextMuted;
+
+            const string currentVersion = "1.4.0.0";
+            UpdateChecker.CheckAsync(currentVersion, delegate(UpdateCheckResult res)
+            {
+                if (IsDisposed || Disposing)
+                {
+                    return;
+                }
+
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        _checkingUpdates = false;
+                        _lblUpdates.Text = Localizer.T("footer.updates");
+                        _lblUpdates.ForeColor = _theme.Accent;
+
+                        if (!res.Success)
+                        {
+                            MessageBox.Show(this, Localizer.T("update.unavailable"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        else if (res.UpdateAvailable)
+                        {
+                            DialogResult answer = MessageBox.Show(
+                                this,
+                                Localizer.F("update.available", res.LatestVersion),
+                                "ShakeCursor",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information);
+                            if (answer == DialogResult.Yes && !string.IsNullOrEmpty(res.ReleaseUrl))
+                            {
+                                try
+                                {
+                                    Process.Start(res.ReleaseUrl);
+                                }
+                                catch (Exception ex)
+                                {
+                                    AppLogger.LogError("OpenReleaseUrl", ex);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            MessageBox.Show(this, Localizer.F("update.latest", "1.4.0"), "ShakeCursor", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                    }));
+                }
+                catch
+                {
+                    _checkingUpdates = false;
+                }
+            });
         }
 
         private void OnRemoveExclusionByName(string item)

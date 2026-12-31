@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -14,7 +15,7 @@ namespace ShakeCursor
         AccessibilityStyled
     }
 
-    public sealed class CapturedCursor : IDisposable
+    public sealed class CursorFrame : IDisposable
     {
         private Bitmap _image;
         private bool _disposed;
@@ -29,7 +30,7 @@ namespace ShakeCursor
         public float AspectRatio { get; private set; }
         public bool IsPixelArt { get; private set; }
 
-        public CapturedCursor(Bitmap image, float hotspotRatioX, float hotspotRatioY, float aspectRatio, bool isPixelArt)
+        public CursorFrame(Bitmap image, float hotspotRatioX, float hotspotRatioY, float aspectRatio, bool isPixelArt)
         {
             _image = image;
             HotspotRatioX = hotspotRatioX;
@@ -54,12 +55,143 @@ namespace ShakeCursor
         }
     }
 
+    public sealed class CapturedCursor : IDisposable
+    {
+        private CursorFrame[] _frames;
+        private readonly int[] _stepFrameIndices;
+        private readonly int[] _stepDurationsMs;
+        private readonly bool _isCacheManaged;
+        private bool _disposed;
+
+        public CursorFrame PrimaryFrame
+        {
+            get { return (_frames != null && _frames.Length > 0) ? _frames[0] : null; }
+        }
+
+        public Bitmap Image
+        {
+            get { CursorFrame f = PrimaryFrame; return f != null ? f.Image : null; }
+        }
+
+        public float HotspotRatioX
+        {
+            get { CursorFrame f = PrimaryFrame; return f != null ? f.HotspotRatioX : 0.0f; }
+        }
+
+        public float HotspotRatioY
+        {
+            get { CursorFrame f = PrimaryFrame; return f != null ? f.HotspotRatioY : 0.0f; }
+        }
+
+        public float AspectRatio
+        {
+            get { CursorFrame f = PrimaryFrame; return f != null ? f.AspectRatio : 1.0f; }
+        }
+
+        public bool IsPixelArt
+        {
+            get { CursorFrame f = PrimaryFrame; return f != null && f.IsPixelArt; }
+        }
+
+        public bool IsAnimated
+        {
+            get { return _frames != null && _frames.Length > 1 && _stepDurationsMs != null && _stepDurationsMs.Length > 1; }
+        }
+
+        public CapturedCursor(Bitmap image, float hotspotRatioX, float hotspotRatioY, float aspectRatio, bool isPixelArt)
+            : this(new CursorFrame[] { new CursorFrame(image, hotspotRatioX, hotspotRatioY, aspectRatio, isPixelArt) }, null, null, false)
+        {
+        }
+
+        public CapturedCursor(CursorFrame[] frames, int[] stepFrameIndices, int[] stepDurationsMs, bool isCacheManaged)
+        {
+            _frames = frames;
+            _stepFrameIndices = stepFrameIndices;
+            _stepDurationsMs = stepDurationsMs;
+            _isCacheManaged = isCacheManaged;
+        }
+
+        public CursorFrame GetFrameAt(long elapsedMs)
+        {
+            if (_frames == null || _frames.Length == 0)
+            {
+                return null;
+            }
+
+            if (!IsAnimated)
+            {
+                return _frames[0];
+            }
+
+            int stepIdx = AniCursorParser.GetStepIndexAtMs(_stepDurationsMs, elapsedMs);
+            int frameIdx = (_stepFrameIndices != null && stepIdx >= 0 && stepIdx < _stepFrameIndices.Length)
+                ? _stepFrameIndices[stepIdx]
+                : (stepIdx % _frames.Length);
+
+            if (frameIdx < 0 || frameIdx >= _frames.Length)
+            {
+                frameIdx = 0;
+            }
+
+            return _frames[frameIdx];
+        }
+
+        public void Dispose()
+        {
+            if (_isCacheManaged)
+            {
+                return;
+            }
+
+            DisposeForce();
+        }
+
+        internal void DisposeForce()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_frames != null)
+            {
+                for (int i = 0; i < _frames.Length; i++)
+                {
+                    if (_frames[i] != null)
+                    {
+                        _frames[i].Dispose();
+                        _frames[i] = null;
+                    }
+                }
+                _frames = null;
+            }
+        }
+    }
+
     public static class CustomCursorCapture
     {
+        private static readonly object AniCacheLock = new object();
+        private static string _cachedAniPath;
+        private static long _cachedAniTicks;
+        private static CapturedCursor _cachedAniCursor;
+
+        public static void ClearCache()
+        {
+            lock (AniCacheLock)
+            {
+                if (_cachedAniCursor != null)
+                {
+                    _cachedAniCursor.DisposeForce();
+                    _cachedAniCursor = null;
+                }
+                _cachedAniPath = null;
+                _cachedAniTicks = 0;
+            }
+        }
+
         public static UserCursorMode ClassifyCursorMode(string configuredArrowPath, int accessibilityCursorType)
         {
-            // Windows 11 Accessibility pointer styles:
-            // 0/1 = Standard white, 2 = Black, 3 = Inverted, 4 = Custom Color
             if (accessibilityCursorType >= 2)
             {
                 return UserCursorMode.AccessibilityStyled;
@@ -218,28 +350,34 @@ namespace ShakeCursor
                     return CapturePreviewCursor(mode);
                 }
 
-                // For Windows 11 Accessibility styles (Black / Inverted / Custom Color),
-                // aero_arrow.cur on disk is still white! Always capture live HCURSOR.
                 if (mode == UserCursorMode.AccessibilityStyled)
                 {
                     return CaptureFromHandle(info.hCursor);
                 }
 
-                // When the active cursor is the standard arrow and user configured a custom .cur file,
-                // prefer loading the highest-resolution embedded frame for razor-sharp scaling.
                 if (mode == UserCursorMode.CustomFile)
                 {
                     IntPtr defaultArrow = NativeMethods.LoadCursor(IntPtr.Zero, new IntPtr(NativeMethods.IDC_ARROW));
                     if (info.hCursor == defaultArrow)
                     {
                         string path = GetConfiguredArrowCursorPath();
-                        if (!string.IsNullOrEmpty(path) && File.Exists(path) &&
-                            path.EndsWith(".cur", StringComparison.OrdinalIgnoreCase))
+                        if (!string.IsNullOrEmpty(path) && File.Exists(path))
                         {
-                            CapturedCursor hiRes = TryLoadFromFile(path);
-                            if (hiRes != null)
+                            if (path.EndsWith(".ani", StringComparison.OrdinalIgnoreCase))
                             {
-                                return hiRes;
+                                CapturedCursor ani = TryLoadAniFromFile(path);
+                                if (ani != null)
+                                {
+                                    return ani;
+                                }
+                            }
+                            else if (path.EndsWith(".cur", StringComparison.OrdinalIgnoreCase))
+                            {
+                                CapturedCursor hiRes = TryLoadFromFile(path);
+                                if (hiRes != null)
+                                {
+                                    return hiRes;
+                                }
                             }
                         }
                     }
@@ -276,6 +414,15 @@ namespace ShakeCursor
                     string path = GetConfiguredArrowCursorPath();
                     if (!string.IsNullOrEmpty(path) && File.Exists(path))
                     {
+                        if (path.EndsWith(".ani", StringComparison.OrdinalIgnoreCase))
+                        {
+                            CapturedCursor ani = TryLoadAniFromFile(path);
+                            if (ani != null)
+                            {
+                                return ani;
+                            }
+                        }
+
                         CapturedCursor fromFile = TryLoadFromFile(path);
                         if (fromFile != null)
                         {
@@ -298,7 +445,111 @@ namespace ShakeCursor
             return null;
         }
 
+        private static CapturedCursor TryLoadAniFromFile(string path)
+        {
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length <= 0 || fi.Length > 8 * 1024 * 1024)
+                {
+                    return null;
+                }
+
+                long ticks = fi.LastWriteTimeUtc.Ticks;
+                lock (AniCacheLock)
+                {
+                    if (_cachedAniCursor != null &&
+                        string.Equals(_cachedAniPath, path, StringComparison.OrdinalIgnoreCase) &&
+                        _cachedAniTicks == ticks)
+                    {
+                        return _cachedAniCursor;
+                    }
+                }
+
+                byte[] bytes = File.ReadAllBytes(path);
+                ParsedAniData parsed = AniCursorParser.Parse(bytes);
+                if (parsed == null || parsed.IconBlobs.Count == 0)
+                {
+                    return null;
+                }
+
+                List<CursorFrame> frames = new List<CursorFrame>(parsed.IconBlobs.Count);
+                for (int i = 0; i < parsed.IconBlobs.Count; i++)
+                {
+                    string tempCur = Path.Combine(Path.GetTempPath(), "sc_ani_" + Guid.NewGuid().ToString("N") + ".cur");
+                    try
+                    {
+                        File.WriteAllBytes(tempCur, parsed.IconBlobs[i]);
+                        CursorFrame frame = LoadSingleFrameFromFile(tempCur);
+                        if (frame != null)
+                        {
+                            frames.Add(frame);
+                        }
+                    }
+                    finally
+                    {
+                        try
+                        {
+                            if (File.Exists(tempCur))
+                            {
+                                File.Delete(tempCur);
+                            }
+                        }
+                        catch
+                        {
+                            // Ignore temp cleanup races
+                        }
+                    }
+                }
+
+                if (frames.Count == 0)
+                {
+                    return null;
+                }
+
+                // Remap step indices safely if any individual frame failed to decode
+                int[] validIndices = parsed.StepFrameIndices;
+                for (int i = 0; i < validIndices.Length; i++)
+                {
+                    if (validIndices[i] < 0 || validIndices[i] >= frames.Count)
+                    {
+                        validIndices[i] = i % frames.Count;
+                    }
+                }
+
+                CapturedCursor aniCursor = new CapturedCursor(frames.ToArray(), validIndices, parsed.StepDurationsMs, true);
+                lock (AniCacheLock)
+                {
+                    if (_cachedAniCursor != null)
+                    {
+                        _cachedAniCursor.DisposeForce();
+                    }
+                    _cachedAniPath = path;
+                    _cachedAniTicks = ticks;
+                    _cachedAniCursor = aniCursor;
+                }
+
+                return aniCursor;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.LogError("TryLoadAniFromFile", ex);
+                return null;
+            }
+        }
+
         private static CapturedCursor TryLoadFromFile(string path)
+        {
+            CursorFrame frame = LoadSingleFrameFromFile(path);
+            if (frame == null)
+            {
+                return null;
+            }
+
+            return new CapturedCursor(new CursorFrame[] { frame }, null, null, false);
+        }
+
+        private static CursorFrame LoadSingleFrameFromFile(string path)
         {
             int[] preferredSizes = new int[] { 128, 64, 0 };
             for (int i = 0; i < preferredSizes.Length; i++)
@@ -315,7 +566,7 @@ namespace ShakeCursor
                 {
                     try
                     {
-                        CapturedCursor result = BuildCapturedCursor(hLoaded);
+                        CursorFrame result = BuildCursorFrame(hLoaded);
                         if (result != null)
                         {
                             return result;
@@ -341,7 +592,13 @@ namespace ShakeCursor
 
             try
             {
-                return BuildCapturedCursor(hCopy);
+                CursorFrame frame = BuildCursorFrame(hCopy);
+                if (frame == null)
+                {
+                    return null;
+                }
+
+                return new CapturedCursor(new CursorFrame[] { frame }, null, null, false);
             }
             finally
             {
@@ -356,7 +613,7 @@ namespace ShakeCursor
                 return false;
             }
 
-            System.Collections.Generic.HashSet<int> uniqueColors = new System.Collections.Generic.HashSet<int>();
+            HashSet<int> uniqueColors = new HashSet<int>();
             int opaquePixels = 0;
             int fringePixels = 0;
 
@@ -391,7 +648,7 @@ namespace ShakeCursor
             return fringeRatio < 0.06;
         }
 
-        private static CapturedCursor BuildCapturedCursor(IntPtr hIcon)
+        private static CursorFrame BuildCursorFrame(IntPtr hIcon)
         {
             NativeMethods.ICONINFO iconInfo;
             if (!NativeMethods.GetIconInfo(hIcon, out iconInfo))
@@ -444,7 +701,7 @@ namespace ShakeCursor
                 float ratioY = ClampRatio(hotY / (float)argb.Height);
                 float aspect = argb.Width / (float)argb.Height;
                 bool isPixelArt = IsPixelArtBitmap(argb);
-                return new CapturedCursor(argb, ratioX, ratioY, aspect, isPixelArt);
+                return new CursorFrame(argb, ratioX, ratioY, aspect, isPixelArt);
             }
         }
 

@@ -1,54 +1,58 @@
 # ShakeCursor
 
-Лёгкая утилита для **Windows 11**, которая повторяет фичу macOS «потряси мышкой, чтобы найти курсор» — с динамическим увеличением, поддержкой кастомных курсоров, горячими клавишами для нескольких мониторов и защитой для игр.
+**macOS-style "shake mouse pointer to locate" for Windows 11** — lightweight (~135 KB), zero external dependencies, game-safe, animated `.ani` custom cursor support, VSync-smooth, and built with Windows 11's native C# compiler.
 
-**Автор:** SystemFix · **Лицензия:** MIT · **Версия:** 1.3
+[Русская версия (README.ru.md)](README.ru.md) · **Author:** SystemFix · **License:** MIT · **Version:** 1.4
 
 ---
 
-## Возможности
+## Features
 
-- **Живое динамическое увеличение (как на MacBook):** лёгкое встряхивание слегка увеличивает курсор, энергичное — до заданного максимума (`2.0x–7.0x`), с плавной VSync-анимацией (`DwmFlush`, 60–240 Гц).
-- **Поиск с клавиатуры и переброс между мониторами (без глобальных хуков):**
-  - **Двойной `Ctrl`** *(по желанию, включается в настройках)* — увеличивает курсор прямо с клавиатуры через пассивный Raw Input (не реагирует на `Ctrl+C` / `Ctrl+V` и удержание клавиши).
-  - **`Ctrl + Alt + ← / →`** — мгновенно переносит курсор в центр соседнего монитора (по кругу) и подсвечивает его увеличением.
-- **Плавный переход между мониторами с разным DPI:** мягкое сглаживание масштаба при перетаскивании увеличенного курсора между экранами (100% / 125% / 150%).
-- **Единый умный авторежим курсора:**
-  - кастомные `.cur` / `.ani` курсоры и стили Windows 11 (чёрный, инвертированный, цветной) автоматически захватываются и увеличиваются **сами по себе** (с точным `hotspot`, высоким разрешением `.cur` и учётом `CursorBaseSize`);
-  - для пиксель-арт курсоров автоматически включается чёткое масштабирование `NearestNeighbor`;
-  - для стандартной белой стрелки рисуется идеально чёткий вектор **Windows 11**.
-- **Автоопределение языка (`RU / EN`):** программа сама выбирает русский или английский язык по системе, плюс переключатель **`Авто / RU / EN`** прямо в шапке окна настроек.
-- **Один чистый курсор и стабильность:** временное скрытие через `Magnification.dll`, самовосстановление курсора, безопасная работа при сне, блокировке экрана и смене мониторов, ротируемый лог ошибок (`shake.log`).
-- **Умная защита для игр:** пассивный `Raw Input` (без `WH_MOUSE_LL`), автопауза в полноэкранном режиме, автоопределение игр (Steam, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, `*\Games\*`), запасное определение защищённых античит-игр через `WTSEnumerateProcesses` и белый список при ручном удалении.
-- **Современный интерфейс Windows 11 (Fluent):** живое переключение светлой/тёмной темы, плавные тумблеры, слайдеры, список исключений с тегом `авто` и удалением по **`×`**, портативный режим (`portable.txt` рядом с `.exe`) и GitHub Actions CI/CD.
+- **Dynamic macOS-like shake scaling:** Gentle shakes grow moderately; vigorous shakes expand up to your configured maximum (`2.0x–7.0x`), smoothly paced to your display's refresh rate via `DwmFlush` VSync (60–240 Hz).
+- **True animated `.ani` & custom cursor auto-detection:** No manual style picker needed. ShakeCursor automatically detects and enlarges:
+  - animated `.ani` cursor packs (native jiffy frame playback via built-in RIFF `ACON` parser),
+  - custom `.cur` files (loads highest embedded resolution with exact hotspot alignment),
+  - pixel-art cursors (automatically switched to crisp `NearestNeighbor` scaling),
+  - Windows 11 Accessibility pointer styles (Black, Inverted, Custom Color),
+  - standard white pointer (rendered as a razor-sharp Windows 11 vector arrow).
+- **Optional locate pulse ring:** Soft expanding ring synced to your Windows 11 accent color.
+- **Hold duration presets:** `Fast (0.25s)` · `Mac (0.45s)` · `Long (0.80s)`.
+- **Multi-monitor hotkeys (zero global hooks):**
+  - **Double `Ctrl`** *(optional)* via passive keyboard Raw Input — ignores `Ctrl+C`/`Ctrl+V` and held key repeat.
+  - **`Ctrl + Alt + ← / →`** — jumps cursor to the center of the adjacent monitor (wrapping around) and highlights it.
+  - **Smooth mixed-DPI scaling** when moving an enlarged cursor across 100% / 125% / 150% displays.
+- **Game-safe & auto-exclusions:**
+  - Zero `WH_MOUSE_LL` / `WH_KEYBOARD_LL` hooks (anti-cheat friendly, zero input latency).
+  - Auto-pauses in fullscreen/borderless apps and when the system cursor is hidden.
+  - Automatically detects games from Steam (multi-drive `libraryfolders.vdf`), Epic Games, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, and `*\Games\*`, plus `WTSEnumerateProcesses` fallback for kernel anti-cheat protected titles.
+  - Shows a subtle tray notification when a game is auto-added; manual removals go to a whitelist so they aren't re-added.
+- **Native Windows 11 Fluent UI:** Syncs automatically with Light/Dark theme **and** your Windows 11 system accent color live, animated toggle switches, hover-`×` exclusions list with `auto` badges, auto **EN/RU** language detection + instant switcher, manual GitHub update checker.
+- **Portable mode:** Drop an empty `portable.txt` next to `ShakeCursor.exe` to store `settings.json` and `shake.log` alongside the app.
 
-## Сборка и запуск
+## Build, Test & Install
 
 ```powershell
-# Собрать dist\ShakeCursor.exe
+# Build dist\ShakeCursor.exe (no SDK install needed — uses built-in .NET Framework 4.8 csc.exe)
 .\build.ps1
 
-# Собрать и прогнать все модульные тесты (32 теста)
+# Build and run all 38 unit tests
 .\build.ps1 -Test
 
-# Собрать и сразу запустить
-.\build.ps1 -Run
+# Install to %LOCALAPPDATA%\ShakeCursor with a Start Menu shortcut
+.\install.ps1
+
+# Uninstall cleanly (keeps or removes settings with -RemoveSettings)
+.\uninstall.ps1
 ```
 
-Запуск из любой папки PowerShell:
+## Usage
 
-```powershell
-Start-Process D:\mous\dist\ShakeCursor.exe
-```
+- **Double-click** tray icon (or relaunch `ShakeCursor.exe`) to open Settings.
+- **Middle-click** tray icon to quickly Pause / Resume.
+- **`Ctrl + Alt + ← / →`** to jump between monitors with highlight.
+- **Right-click** tray icon: **Settings…**, **Pause / Resume**, **Exit**.
+- If forcibly killed mid-shake via Task Manager, simply relaunch `ShakeCursor.exe` (auto-restores on startup) or press **`Win + Ctrl + Shift + B`**.
 
-## Использование
-
-- Двойной клик по иконке **ShakeCursor** в трее (или повторный запуск `.exe`) открывает окно настроек.
-- **Средний клик** по иконке в трее — мгновенная пауза / возобновление.
-- **`Ctrl + Alt + ← / →`** — переброс курсора на соседний монитор с подсветкой.
-- Правый клик: **Настройки…**, **Пауза / Возобновить**, **Выход**.
-- Если процесс принудительно завершён через Диспетчер задач ровно в момент анимации — запустите `ShakeCursor.exe` снова или нажмите **`Win + Ctrl + Shift + B`**.
-
-## Лицензия
+## License
 
 [MIT License](LICENSE) — © 2026 SystemFix

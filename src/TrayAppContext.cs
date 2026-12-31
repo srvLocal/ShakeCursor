@@ -39,6 +39,7 @@ namespace ShakeCursor
         private SettingsForm _settingsForm;
         private CapturedCursor _activeCapturedCursor;
         private int _activeBaseCursorPx = 32;
+        private long _animStartMs;
         private double _smoothedDpiScale = 1.0;
         private long _lastFrameMs;
         private bool _timerPeriodActive;
@@ -80,6 +81,7 @@ namespace ShakeCursor
             _detector = new ShakeDetector();
             _doubleTapDetector = new DoubleTapDetector();
             _animation = new AnimationStateMachine();
+            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
             _cursorHider = new SystemCursorHider();
             _overlay = new OverlayWindow();
             _inputMonitor = new InputMonitorWindow();
@@ -179,7 +181,10 @@ namespace ShakeCursor
                 }
 
                 bool systemIsDark = ThemePalette.IsSystemDarkTheme();
-                if (systemIsDark != _theme.IsDark)
+                Color? sysAccent = ThemePalette.TryReadSystemAccentColor();
+                bool accentChanged = sysAccent.HasValue && sysAccent.Value.ToArgb() != _theme.RawSystemAccent.ToArgb();
+
+                if (systemIsDark != _theme.IsDark || accentChanged)
                 {
                     _theme = ThemePalette.CreateCurrent();
                     _trayMenu.Renderer = new ThemedMenuRenderer(_theme);
@@ -401,6 +406,19 @@ namespace ShakeCursor
                 {
                     _settingsForm.RefreshFromExternalChange();
                 }
+
+                try
+                {
+                    _notifyIcon.ShowBalloonTip(
+                        3000,
+                        "ShakeCursor",
+                        Localizer.F("toast.auto_game_added", exeName),
+                        ToolTipIcon.Info);
+                }
+                catch
+                {
+                    // Ignore notification errors
+                }
             }
         }
 
@@ -409,6 +427,7 @@ namespace ShakeCursor
             _previewGraceUntilMs = clickGraceMs > 0 ? (nowMs + clickGraceMs) : 0;
             _lastGuardCheckMs = nowMs;
             _lastFrameMs = nowMs;
+            _animStartMs = nowMs;
             _smoothedDpiScale = dpiScale > 0.0 ? dpiScale : 1.0;
 
             DisposeActiveCapturedCursor();
@@ -429,7 +448,18 @@ namespace ShakeCursor
                 initialScale = 1.05;
             }
 
-            _overlay.RenderFrame(cursorX, cursorY, initialScale, _settings.MaxScale, _smoothedDpiScale, _activeCapturedCursor, _activeBaseCursorPx);
+            _overlay.RenderFrame(
+                cursorX,
+                cursorY,
+                initialScale,
+                _settings.MaxScale,
+                _smoothedDpiScale,
+                _activeCapturedCursor,
+                _activeBaseCursorPx,
+                0,
+                _settings.ShowLocateRing,
+                _animation.PulseProgress,
+                _theme.Accent);
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -572,7 +602,18 @@ namespace ShakeCursor
                     _smoothedDpiScale = rawDpiScale;
                 }
 
-                _overlay.RenderFrame(pt.X, pt.Y, scale, _settings.MaxScale, _smoothedDpiScale, _activeCapturedCursor, _activeBaseCursorPx);
+                _overlay.RenderFrame(
+                    pt.X,
+                    pt.Y,
+                    scale,
+                    _settings.MaxScale,
+                    _smoothedDpiScale,
+                    _activeCapturedCursor,
+                    _activeBaseCursorPx,
+                    nowMs - _animStartMs,
+                    _settings.ShowLocateRing,
+                    _animation.PulseProgress,
+                    _theme.Accent);
             }
         }
 
@@ -687,6 +728,7 @@ namespace ShakeCursor
             AppSettings.ApplyAutoStart(updated.AutoStart, _exePath);
             _inputMonitor.SetKeyboardMonitoring(updated.DoubleCtrlLocate);
             _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey);
+            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(updated.HoldDurationPreset));
             UpdateTrayStatus();
         }
 
@@ -766,6 +808,7 @@ namespace ShakeCursor
             _inputMonitor.Dispose();
             _overlay.Dispose();
             _cursorHider.Dispose();
+            CustomCursorCapture.ClearCache();
             _uiInvoker.Dispose();
         }
     }

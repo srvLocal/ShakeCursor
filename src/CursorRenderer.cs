@@ -119,9 +119,49 @@ namespace ShakeCursor
             }
         }
 
+        public static void DrawLocateRing(Graphics g, float centerX, float centerY, float maxRadius, double pulseProgress, Color accentColor)
+        {
+            if (g == null || pulseProgress >= 1.0 || maxRadius <= 4.0f)
+            {
+                return;
+            }
+
+            double t = pulseProgress < 0.0 ? 0.0 : pulseProgress;
+            double eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            float radius = (float)(10.0 + (maxRadius - 10.0) * eased);
+            int alpha = (int)Math.Round(195.0 * (1.0 - t) * (1.0 - t * 0.4));
+            if (alpha <= 2)
+            {
+                return;
+            }
+
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float strokeW = (float)Math.Max(1.6, 4.2 * (1.0 - t * 0.55));
+            RectangleF rect = new RectangleF(centerX - radius, centerY - radius, radius * 2.0f, radius * 2.0f);
+
+            using (Pen glowPen = new Pen(Color.FromArgb(alpha / 3, accentColor), strokeW * 2.8f))
+            {
+                g.DrawEllipse(glowPen, rect);
+            }
+            using (Pen mainPen = new Pen(Color.FromArgb(alpha, accentColor), strokeW))
+            {
+                g.DrawEllipse(mainPen, rect);
+            }
+        }
+
         public static void DrawCapturedCursor(Graphics g, float hotspotX, float hotspotY, float heightPx, CapturedCursor captured)
         {
-            if (g == null || captured == null || captured.Image == null || heightPx <= 1.0f)
+            if (captured == null)
+            {
+                return;
+            }
+
+            DrawCapturedCursor(g, hotspotX, hotspotY, heightPx, captured.PrimaryFrame);
+        }
+
+        public static void DrawCapturedCursor(Graphics g, float hotspotX, float hotspotY, float heightPx, CursorFrame frame)
+        {
+            if (g == null || frame == null || frame.Image == null || heightPx <= 1.0f)
             {
                 return;
             }
@@ -132,9 +172,9 @@ namespace ShakeCursor
             g.CompositingQuality = CompositingQuality.HighQuality;
 
             float drawH = heightPx;
-            float drawW = heightPx * captured.AspectRatio;
-            float destX = hotspotX - drawW * captured.HotspotRatioX;
-            float destY = hotspotY - drawH * captured.HotspotRatioY;
+            float drawW = heightPx * frame.AspectRatio;
+            float destX = hotspotX - drawW * frame.HotspotRatioX;
+            float destY = hotspotY - drawH * frame.HotspotRatioY;
 
             // Soft drop shadow beneath the enlarged custom cursor
             float shadowDx = Math.Max(0.8f, heightPx * 0.015f);
@@ -160,20 +200,20 @@ namespace ShakeCursor
                     new PointF(shadowRect.Left, shadowRect.Bottom)
                 };
                 g.DrawImage(
-                    captured.Image,
+                    frame.Image,
                     shadowDest,
-                    new RectangleF(0, 0, captured.Image.Width, captured.Image.Height),
+                    new RectangleF(0, 0, frame.Image.Width, frame.Image.Height),
                     GraphicsUnit.Pixel,
                     attrs);
             }
 
             RectangleF destRect = new RectangleF(destX, destY, drawW, drawH);
-            if (captured.IsPixelArt)
+            if (frame.IsPixelArt)
             {
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
             }
-            g.DrawImage(captured.Image, destRect);
+            g.DrawImage(frame.Image, destRect);
         }
 
         public static Icon CreateTrayIcon(bool paused)

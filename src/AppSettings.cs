@@ -53,6 +53,12 @@ namespace ShakeCursor
         [DataMember]
         public bool MonitorTeleportHotkey { get; set; }
 
+        [DataMember]
+        public bool ShowLocateRing { get; set; }
+
+        [DataMember]
+        public string HoldDurationPreset { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -81,6 +87,8 @@ namespace ShakeCursor
             Language = "Auto";
             DoubleCtrlLocate = false;
             MonitorTeleportHotkey = true;
+            ShowLocateRing = false;
+            HoldDurationPreset = "Mac";
         }
 
         public void Normalize()
@@ -109,6 +117,7 @@ namespace ShakeCursor
 
             CursorStyle = NormalizeCursorStyle(CursorStyle);
             Language = Localizer.NormalizeLanguageSetting(Language);
+            HoldDurationPreset = NormalizeHoldPreset(HoldDurationPreset);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
             AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
@@ -119,6 +128,33 @@ namespace ShakeCursor
             // Unified automatic mode: always detects the user's real cursor at runtime.
             // Property is retained solely for backward compatibility with older settings.json files.
             return "Auto";
+        }
+
+        public static string NormalizeHoldPreset(string raw)
+        {
+            if (string.Equals(raw, "Fast", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Fast";
+            }
+            if (string.Equals(raw, "Long", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Long";
+            }
+            return "Mac";
+        }
+
+        public static double GetHoldDurationMs(string preset)
+        {
+            string normalized = NormalizeHoldPreset(preset);
+            if (normalized == "Fast")
+            {
+                return 250.0;
+            }
+            if (normalized == "Long")
+            {
+                return 800.0;
+            }
+            return 450.0;
         }
 
         private static List<string> NormalizeProcessList(List<string> source)
@@ -329,6 +365,8 @@ namespace ShakeCursor
             copy.Language = Language;
             copy.DoubleCtrlLocate = DoubleCtrlLocate;
             copy.MonitorTeleportHotkey = MonitorTeleportHotkey;
+            copy.ShowLocateRing = ShowLocateRing;
+            copy.HoldDurationPreset = HoldDurationPreset;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
