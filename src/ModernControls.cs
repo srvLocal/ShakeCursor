@@ -2379,6 +2379,51 @@ namespace ShakeCursor
 
                 DrawMenuGlyph(g, 21.0f, e.Item.Height / 2.0f, icon, isChecked, fg);
             }
+
+            if (ShouldDrawRowHairline(e.Item))
+            {
+                Color hairline = _theme.IsDark
+                    ? Color.FromArgb(39, 39, 48)
+                    : Color.FromArgb(235, 236, 242);
+                int y = e.Item.Height - 1;
+                using (Pen div = new Pen(hairline, 1.0f))
+                {
+                    g.DrawLine(div, 40, y, e.Item.Width - 14, y);
+                }
+            }
+        }
+
+        private static bool ShouldDrawRowHairline(ToolStripItem item)
+        {
+            if (item == null || item.Owner == null || item.Selected)
+            {
+                return false;
+            }
+
+            ToolStripItemCollection items = item.Owner.Items;
+            int idx = items.IndexOf(item);
+            if (idx < 0)
+            {
+                return false;
+            }
+
+            for (int i = idx + 1; i < items.Count; i++)
+            {
+                ToolStripItem next = items[i];
+                if (!next.Available)
+                {
+                    continue;
+                }
+
+                if (next is ToolStripSeparator)
+                {
+                    return false;
+                }
+
+                return !next.Selected;
+            }
+
+            return false;
         }
 
         private static void DrawMenuGlyph(Graphics g, float cx, float cy, TrayMenuIconKind icon, bool isChecked, Color color)
@@ -2521,9 +2566,12 @@ namespace ShakeCursor
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
             int y = e.Item.Height / 2;
-            using (Pen pen = new Pen(_theme.Divider, 1.0f))
+            Color sepColor = _theme.IsDark
+                ? Color.FromArgb(54, 54, 66)
+                : Color.FromArgb(216, 218, 228);
+            using (Pen pen = new Pen(sepColor, 1.0f))
             {
-                e.Graphics.DrawLine(pen, 12, y, e.Item.Width - 12, y);
+                e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
             }
         }
 

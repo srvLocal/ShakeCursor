@@ -133,7 +133,7 @@ namespace ShakeCursor
             _menuHeaderHost.Padding = Padding.Empty;
             _menuHeaderHost.Size = new Size(232, 46);
 
-            Padding itemPad = new Padding(32, 5, 18, 5);
+            Padding itemPad = new Padding(32, 6, 18, 6);
 
             _menuUpdateAvailable = new ToolStripMenuItem();
             _menuUpdateAvailable.Tag = TrayMenuIconKind.Update;
@@ -215,11 +215,11 @@ namespace ShakeCursor
             _menuExit.Click += delegate { ExitApplication(); };
 
             ToolStripSeparator sep1 = new ToolStripSeparator();
-            sep1.Margin = new Padding(0, 2, 0, 2);
+            sep1.Margin = new Padding(0, 4, 0, 4);
             ToolStripSeparator sep2 = new ToolStripSeparator();
-            sep2.Margin = new Padding(0, 2, 0, 2);
+            sep2.Margin = new Padding(0, 4, 0, 4);
             ToolStripSeparator sep3 = new ToolStripSeparator();
-            sep3.Margin = new Padding(0, 2, 0, 2);
+            sep3.Margin = new Padding(0, 4, 0, 4);
 
             _trayMenu.Items.Add(_menuHeaderHost);
             _trayMenu.Items.Add(sep1);
