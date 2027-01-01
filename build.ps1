@@ -222,6 +222,7 @@ if ($Test) {
         (Join-Path $SrcDir 'AppLogger.cs'),
         (Join-Path $SrcDir 'Localizer.cs'),
         (Join-Path $SrcDir 'AppSettings.cs'),
+        (Join-Path $SrcDir 'HotkeySpec.cs'),
         (Join-Path $SrcDir 'ShakeDetector.cs'),
         (Join-Path $SrcDir 'DoubleTapDetector.cs'),
         (Join-Path $SrcDir 'MonitorNavigator.cs'),

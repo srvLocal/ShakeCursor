@@ -89,6 +89,18 @@ namespace ShakeCursor
         [DataMember]
         public bool LocateOnWake { get; set; }
 
+        [DataMember]
+        public string HotkeyPause { get; set; }
+
+        [DataMember]
+        public string HotkeySettings { get; set; }
+
+        [DataMember]
+        public string HotkeyTeleportLeft { get; set; }
+
+        [DataMember]
+        public string HotkeyTeleportRight { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -132,6 +144,10 @@ namespace ShakeCursor
             AllowFullscreenBrowsers = true;
             CrosshairOnLocate = false;
             LocateOnWake = false;
+            HotkeyPause = "Ctrl+Alt+P";
+            HotkeySettings = "Ctrl+Alt+S";
+            HotkeyTeleportLeft = "Ctrl+Alt+Left";
+            HotkeyTeleportRight = "Ctrl+Alt+Right";
         }
 
         public void ApplyStylePreset(string presetName)
@@ -259,6 +275,10 @@ namespace ShakeCursor
             }
             RingColorPreset = NormalizeRingColorPreset(RingColorPreset);
             ThemeMode = ThemePalette.NormalizeThemeMode(ThemeMode);
+            HotkeyPause = HotkeySpec.NormalizeOrDefault(HotkeyPause, "Ctrl+Alt+P");
+            HotkeySettings = HotkeySpec.NormalizeOrDefault(HotkeySettings, "Ctrl+Alt+S");
+            HotkeyTeleportLeft = HotkeySpec.NormalizeOrDefault(HotkeyTeleportLeft, "Ctrl+Alt+Left");
+            HotkeyTeleportRight = HotkeySpec.NormalizeOrDefault(HotkeyTeleportRight, "Ctrl+Alt+Right");
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
             AutoExcludedWhitelist = NormalizeProcessList(AutoExcludedWhitelist);
             AutoAddedProcesses = NormalizeProcessList(AutoAddedProcesses);
@@ -554,6 +574,10 @@ namespace ShakeCursor
             copy.AllowFullscreenBrowsers = AllowFullscreenBrowsers;
             copy.CrosshairOnLocate = CrosshairOnLocate;
             copy.LocateOnWake = LocateOnWake;
+            copy.HotkeyPause = HotkeyPause;
+            copy.HotkeySettings = HotkeySettings;
+            copy.HotkeyTeleportLeft = HotkeyTeleportLeft;
+            copy.HotkeyTeleportRight = HotkeyTeleportRight;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
@@ -734,7 +758,11 @@ namespace ShakeCursor
                     "\"QuickHotkeys\"",
                     "\"AllowFullscreenBrowsers\"",
                     "\"CrosshairOnLocate\"",
-                    "\"LocateOnWake\""
+                    "\"LocateOnWake\"",
+                    "\"HotkeyPause\"",
+                    "\"HotkeySettings\"",
+                    "\"HotkeyTeleportLeft\"",
+                    "\"HotkeyTeleportRight\""
                 };
 
                 bool hasRecognizedKey = false;

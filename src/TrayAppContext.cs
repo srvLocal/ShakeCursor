@@ -121,8 +121,8 @@ namespace ShakeCursor
 
             _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
             _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
-            _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
-            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys);
+            _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey, _settings.HotkeyTeleportLeft, _settings.HotkeyTeleportRight);
+            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys, _settings.HotkeyPause, _settings.HotkeySettings);
 
             _activeIcon = CursorRenderer.CreateTrayIcon(false);
             _pausedIcon = CursorRenderer.CreateTrayIcon(true);
@@ -466,6 +466,7 @@ namespace ShakeCursor
             _settingsForm.ThemeSwitchRequested -= OnThemeSwitchRequested;
             _settingsForm.ResetRequested -= OnResetRequested;
             _settingsForm.StylePresetRequested -= OnStylePresetRequested;
+            _settingsForm.HotkeyRecordingChanged -= OnHotkeyRecordingChanged;
             _settingsForm.ImportRequested -= OnImportRequested;
             _settingsForm.ExitRequested -= ExitApplication;
 
@@ -1256,6 +1257,7 @@ namespace ShakeCursor
             _settingsForm.ThemeSwitchRequested += OnThemeSwitchRequested;
             _settingsForm.ResetRequested += OnResetRequested;
             _settingsForm.StylePresetRequested += OnStylePresetRequested;
+            _settingsForm.HotkeyRecordingChanged += OnHotkeyRecordingChanged;
             _settingsForm.ImportRequested += OnImportRequested;
             _settingsForm.ExitRequested += ExitApplication;
         }
@@ -1276,6 +1278,24 @@ namespace ShakeCursor
             bool prevDark = _theme.IsDark;
             _settings.ApplyStylePreset(presetKey);
             ApplyFullSettingsState(prevLang, prevDark);
+        }
+
+        private void OnHotkeyRecordingChanged(bool isRecording)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+            if (isRecording)
+            {
+                _inputMonitor.SetTeleportHotkeys(false);
+                _inputMonitor.SetQuickHotkeys(false);
+            }
+            else
+            {
+                _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey, _settings.HotkeyTeleportLeft, _settings.HotkeyTeleportRight);
+                _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys, _settings.HotkeyPause, _settings.HotkeySettings);
+            }
         }
 
         private void OnImportRequested(AppSettings imported)
@@ -1312,6 +1332,10 @@ namespace ShakeCursor
             _settings.AllowFullscreenBrowsers = imported.AllowFullscreenBrowsers;
             _settings.CrosshairOnLocate = imported.CrosshairOnLocate;
             _settings.LocateOnWake = imported.LocateOnWake;
+            _settings.HotkeyPause = imported.HotkeyPause;
+            _settings.HotkeySettings = imported.HotkeySettings;
+            _settings.HotkeyTeleportLeft = imported.HotkeyTeleportLeft;
+            _settings.HotkeyTeleportRight = imported.HotkeyTeleportRight;
             _settings.ExcludedProcesses = new List<string>(imported.ExcludedProcesses ?? new List<string>());
             _settings.AutoExcludedWhitelist = new List<string>(imported.AutoExcludedWhitelist ?? new List<string>());
             _settings.AutoAddedProcesses = new List<string>(imported.AutoAddedProcesses ?? new List<string>());
@@ -1327,8 +1351,8 @@ namespace ShakeCursor
             AppSettings.ApplyAutoStart(_settings.AutoStart, _exePath);
             _inputMonitor.SetKeyboardMonitoring(_settings.DoubleCtrlLocate);
             _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
-            _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
-            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys);
+            _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey, _settings.HotkeyTeleportLeft, _settings.HotkeyTeleportRight);
+            _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys, _settings.HotkeyPause, _settings.HotkeySettings);
             _animation.SetHoldDuration(_settings.GetEffectiveHoldDurationMs());
 
             if (!_settings.Enabled || !_settings.ClickHighlight)
@@ -1411,8 +1435,8 @@ namespace ShakeCursor
             {
                 _clickRipple.Cancel();
             }
-            _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey);
-            _inputMonitor.SetQuickHotkeys(updated.QuickHotkeys);
+            _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey, updated.HotkeyTeleportLeft, updated.HotkeyTeleportRight);
+            _inputMonitor.SetQuickHotkeys(updated.QuickHotkeys, updated.HotkeyPause, updated.HotkeySettings);
             if (!updated.SpotlightOnLocate && !updated.CrosshairOnLocate && _spotlight.IsSpotlightVisible)
             {
                 _spotlight.HideSpotlight();

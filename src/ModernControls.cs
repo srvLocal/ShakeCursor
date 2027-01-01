@@ -4010,4 +4010,201 @@ namespace ShakeCursor
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
     }
+
+    public sealed class HotkeyRecorderButton : Control
+    {
+        private readonly ThemePalette _theme;
+        private string _displayText = string.Empty;
+        private string _recordingText = "Press keys…";
+        private bool _isRecording;
+        private bool _hovered;
+
+        public event Action<bool> RecordingStateChanged;
+        public event Action<bool, bool, bool, int> KeyComboCaptured;
+        public event Action ResetToDefaultRequested;
+
+        public string DisplayText
+        {
+            get { return _displayText; }
+            set { _displayText = value ?? string.Empty; Invalidate(); }
+        }
+
+        public string RecordingText
+        {
+            get { return _recordingText; }
+            set { _recordingText = string.IsNullOrEmpty(value) ? "Press keys…" : value; Invalidate(); }
+        }
+
+        public bool IsRecording
+        {
+            get { return _isRecording; }
+        }
+
+        public HotkeyRecorderButton(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable |
+                     ControlStyles.ResizeRedraw, true);
+            Size = new Size(146, 20);
+            BackColor = theme.CardBg;
+            Cursor = Cursors.Hand;
+            Font = new Font("Segoe UI", 7.8F, FontStyle.Bold);
+        }
+
+        public void CancelRecording()
+        {
+            SetRecording(false);
+        }
+
+        private void SetRecording(bool recording)
+        {
+            if (_isRecording == recording)
+            {
+                return;
+            }
+            _isRecording = recording;
+            Invalidate();
+            Action<bool> handler = RecordingStateChanged;
+            if (handler != null)
+            {
+                handler(recording);
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                Focus();
+                SetRecording(!_isRecording);
+            }
+            else if (e.Button == MouseButtons.Right)
+            {
+                SetRecording(false);
+                Action reset = ResetToDefaultRequested;
+                if (reset != null)
+                {
+                    reset();
+                }
+            }
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnPreviewKeyDown(PreviewKeyDownEventArgs e)
+        {
+            if (_isRecording)
+            {
+                e.IsInputKey = true;
+            }
+            base.OnPreviewKeyDown(e);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (!_isRecording)
+            {
+                base.OnKeyDown(e);
+                return;
+            }
+
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+
+            int vk = (int)e.KeyCode;
+            if (vk == 0x1B) // Escape cancels
+            {
+                SetRecording(false);
+                return;
+            }
+
+            // Ignore bare modifier press while user builds chord
+            if (vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C || (vk >= 0xA0 && vk <= 0xA5))
+            {
+                return;
+            }
+
+            Action<bool, bool, bool, int> captured = KeyComboCaptured;
+            if (captured != null)
+            {
+                captured(e.Control, e.Alt, e.Shift, vk);
+            }
+            SetRecording(false);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            SetRecording(false);
+            base.OnLostFocus(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.CardBg;
+            using (SolidBrush outer = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(outer, ClientRectangle);
+            }
+
+            Color fillColor;
+            Color borderColor;
+            Color textColor;
+
+            if (_isRecording)
+            {
+                fillColor = _theme.AccentSoft;
+                borderColor = _theme.Accent;
+                textColor = _theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.Accent;
+            }
+            else if (_hovered)
+            {
+                fillColor = _theme.SurfaceHover;
+                borderColor = Color.FromArgb(_theme.IsDark ? 120 : 100, _theme.Accent);
+                textColor = _theme.TextPrimary;
+            }
+            else
+            {
+                fillColor = _theme.SurfaceSubtle;
+                borderColor = _theme.CardBorder;
+                textColor = _theme.TextPrimary;
+            }
+
+            using (GraphicsPath kp = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 5.0f))
+            {
+                using (SolidBrush kf = new SolidBrush(fillColor))
+                {
+                    g.FillPath(kf, kp);
+                }
+                using (Pen bp = new Pen(borderColor, _isRecording ? 1.3f : 1.0f))
+                {
+                    g.DrawPath(bp, kp);
+                }
+            }
+
+            TextRenderer.DrawText(
+                g,
+                _isRecording ? _recordingText : _displayText,
+                Font,
+                ClientRectangle,
+                textColor,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+    }
 }

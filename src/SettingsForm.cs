@@ -72,6 +72,11 @@ namespace ShakeCursor
         private ModernButton _btnPreview;
         private ModernButton _btnClose;
 
+        private HotkeyRecorderButton _hkPause;
+        private HotkeyRecorderButton _hkSettings;
+        private HotkeyRecorderButton _hkTeleportLeft;
+        private HotkeyRecorderButton _hkTeleportRight;
+
         public string ActiveTabKey
         {
             get { return _activeTabKey; }
@@ -84,6 +89,7 @@ namespace ShakeCursor
         public event Action<string> ThemeSwitchRequested;
         public event Action ResetRequested;
         public event Action<string> StylePresetRequested;
+        public event Action<bool> HotkeyRecordingChanged;
         public event Action<AppSettings> ImportRequested;
         public event Action ExitRequested;
 
@@ -176,6 +182,18 @@ namespace ShakeCursor
                     StartSilentUpdateCheck();
                 }
             }
+            else
+            {
+                CancelAllHotkeyRecording();
+            }
+        }
+
+        private void CancelAllHotkeyRecording()
+        {
+            if (_hkPause != null) _hkPause.CancelRecording();
+            if (_hkSettings != null) _hkSettings.CancelRecording();
+            if (_hkTeleportLeft != null) _hkTeleportLeft.CancelRecording();
+            if (_hkTeleportRight != null) _hkTeleportRight.CancelRecording();
         }
 
         private void StartSilentUpdateCheck()
@@ -529,13 +547,13 @@ namespace ShakeCursor
             AddCardHeader(cardShortcuts, Localizer.T("card.shortcuts"), 18, 10);
 
             int qy = 28;
-            AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.shake.key"), Localizer.T("shortcut.shake.desc"), qy, cardW);
+            _hkPause = AddHotkeyRecorderRow(cardShortcuts, "Pause", Localizer.T("hotkey.pause_desc"), qy, cardW);
             qy += 22;
-            AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.doublectrl.key"), Localizer.T("shortcut.doublectrl.desc"), qy, cardW);
+            _hkSettings = AddHotkeyRecorderRow(cardShortcuts, "Settings", Localizer.T("hotkey.settings_desc"), qy, cardW);
             qy += 22;
-            AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.teleport.key"), Localizer.T("shortcut.teleport.desc"), qy, cardW);
+            _hkTeleportLeft = AddHotkeyRecorderRow(cardShortcuts, "Left", Localizer.T("hotkey.left_desc"), qy, cardW);
             qy += 22;
-            AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.quick.key"), Localizer.T("shortcut.quick.desc"), qy, cardW);
+            _hkTeleportRight = AddHotkeyRecorderRow(cardShortcuts, "Right", Localizer.T("hotkey.right_desc"), qy, cardW);
             _tabGeneral.Controls.Add(cardShortcuts);
 
             Controls.Add(_tabGeneral);
@@ -870,39 +888,33 @@ namespace ShakeCursor
             PremiumBadgeRenderer.DrawAppBadge(e.Graphics, new Rectangle(0, 0, c.Width, c.Height), _theme);
         }
 
-        private void AddShortcutHintRow(Control card, string keyLabel, string description, int y, int cardW)
+        private HotkeyRecorderButton AddHotkeyRecorderRow(Control card, string slot, string description, int y, int cardW)
         {
-            Panel keyCap = new Panel();
-            keyCap.BackColor = _theme.CardBg;
-            keyCap.Location = new Point(18, y);
-            keyCap.Size = new Size(146, 19);
-            keyCap.Paint += delegate(object sender, PaintEventArgs pe)
+            HotkeyRecorderButton rec = new HotkeyRecorderButton(_theme);
+            rec.Location = new Point(18, y);
+            rec.Size = new Size(146, 20);
+            rec.RecordingText = Localizer.T("hotkey.press_keys");
+            rec.RecordingStateChanged += delegate(bool isRecording)
             {
-                Graphics g = pe.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (GraphicsPath kp = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, keyCap.Width - 1.5f, keyCap.Height - 1.5f, 5.0f))
+                Action<bool> handler = HotkeyRecordingChanged;
+                if (handler != null)
                 {
-                    using (SolidBrush kf = new SolidBrush(_theme.SurfaceSubtle))
-                    {
-                        g.FillPath(kf, kp);
-                    }
-                    using (Pen bp = new Pen(_theme.CardBorder, 1.0f))
-                    {
-                        g.DrawPath(bp, kp);
-                    }
-                }
-                using (Font kfnt = new Font("Segoe UI", 7.8F, FontStyle.Bold))
-                {
-                    TextRenderer.DrawText(
-                        g,
-                        keyLabel,
-                        kfnt,
-                        new Rectangle(0, 0, keyCap.Width, keyCap.Height),
-                        _theme.TextPrimary,
-                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                    handler(isRecording);
                 }
             };
-            card.Controls.Add(keyCap);
+            rec.KeyComboCaptured += delegate(bool ctrl, bool alt, bool shift, int vk)
+            {
+                OnHotkeyCaptured(slot, ctrl, alt, shift, vk);
+            };
+            rec.ResetToDefaultRequested += delegate
+            {
+                OnHotkeyReset(slot);
+            };
+            if (_headerTip != null)
+            {
+                _headerTip.SetToolTip(rec, Localizer.T("hotkey.tooltip"));
+            }
+            card.Controls.Add(rec);
 
             Label desc = new Label();
             desc.Text = description;
@@ -910,9 +922,79 @@ namespace ShakeCursor
             desc.ForeColor = _theme.TextSecondary;
             desc.BackColor = _theme.CardBg;
             desc.Location = new Point(176, y);
-            desc.Size = new Size(cardW - 194, 19);
+            desc.Size = new Size(cardW - 194, 20);
             desc.TextAlign = ContentAlignment.MiddleLeft;
             card.Controls.Add(desc);
+
+            return rec;
+        }
+
+        private string GetHotkeySlotValue(string slot)
+        {
+            if (slot == "Pause") return _settings.HotkeyPause;
+            if (slot == "Settings") return _settings.HotkeySettings;
+            if (slot == "Left") return _settings.HotkeyTeleportLeft;
+            return _settings.HotkeyTeleportRight;
+        }
+
+        private void SetHotkeySlotValue(string slot, string canonical)
+        {
+            if (slot == "Pause") _settings.HotkeyPause = canonical;
+            else if (slot == "Settings") _settings.HotkeySettings = canonical;
+            else if (slot == "Left") _settings.HotkeyTeleportLeft = canonical;
+            else _settings.HotkeyTeleportRight = canonical;
+        }
+
+        private void OnHotkeyCaptured(string slot, bool ctrl, bool alt, bool shift, int vk)
+        {
+            HotkeySpec spec;
+            if (!HotkeySpec.TryFromKeyInput(ctrl, alt, shift, vk, out spec))
+            {
+                return;
+            }
+
+            string newCanonical = spec.FormatCanonical();
+            string oldCanonical = GetHotkeySlotValue(slot);
+            if (string.Equals(newCanonical, oldCanonical, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            // If another slot already uses this combo, swap them cleanly
+            string[] allSlots = new string[] { "Pause", "Settings", "Left", "Right" };
+            for (int i = 0; i < allSlots.Length; i++)
+            {
+                if (allSlots[i] != slot && string.Equals(GetHotkeySlotValue(allSlots[i]), newCanonical, StringComparison.OrdinalIgnoreCase))
+                {
+                    SetHotkeySlotValue(allSlots[i], oldCanonical);
+                    break;
+                }
+            }
+
+            SetHotkeySlotValue(slot, newCanonical);
+            _settings.Normalize();
+            RefreshHotkeyButtons();
+            NotifySettingsChanged();
+        }
+
+        private void OnHotkeyReset(string slot)
+        {
+            if (slot == "Pause") _settings.HotkeyPause = "Ctrl+Alt+P";
+            else if (slot == "Settings") _settings.HotkeySettings = "Ctrl+Alt+S";
+            else if (slot == "Left") _settings.HotkeyTeleportLeft = "Ctrl+Alt+Left";
+            else _settings.HotkeyTeleportRight = "Ctrl+Alt+Right";
+
+            _settings.Normalize();
+            RefreshHotkeyButtons();
+            NotifySettingsChanged();
+        }
+
+        private void RefreshHotkeyButtons()
+        {
+            if (_hkPause != null) _hkPause.DisplayText = HotkeySpec.FormatDisplayOrFallback(_settings.HotkeyPause, "Ctrl+Alt+P");
+            if (_hkSettings != null) _hkSettings.DisplayText = HotkeySpec.FormatDisplayOrFallback(_settings.HotkeySettings, "Ctrl+Alt+S");
+            if (_hkTeleportLeft != null) _hkTeleportLeft.DisplayText = HotkeySpec.FormatDisplayOrFallback(_settings.HotkeyTeleportLeft, "Ctrl+Alt+Left");
+            if (_hkTeleportRight != null) _hkTeleportRight.DisplayText = HotkeySpec.FormatDisplayOrFallback(_settings.HotkeyTeleportRight, "Ctrl+Alt+Right");
         }
 
         private void UpdateThemeTooltip()
@@ -952,6 +1034,7 @@ namespace ShakeCursor
                 _tglClickHighlight.SetCheckedSilently(_settings.ClickHighlight);
                 _tglShowTrayIcon.SetCheckedSilently(_settings.ShowTrayIcon);
                 _tglLocateOnWake.SetCheckedSilently(_settings.LocateOnWake);
+                RefreshHotkeyButtons();
                 int holdTick = (int)Math.Round(_settings.GetEffectiveHoldDurationMs() / 50.0);
                 if (holdTick < _sliderHoldDuration.Minimum) holdTick = _sliderHoldDuration.Minimum;
                 if (holdTick > _sliderHoldDuration.Maximum) holdTick = _sliderHoldDuration.Maximum;

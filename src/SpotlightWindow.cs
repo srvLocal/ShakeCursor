@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -14,6 +15,141 @@ namespace ShakeCursor
 
         private static readonly int[] VeilLut = BuildVeilLut();
         private static readonly int DimPixel = VeilLut[255];
+
+        // Zero-DIB solid layered curtain for secondary monitors during Spotlight mode
+        private sealed class MonitorDimCurtain : NativeWindow, IDisposable
+        {
+            private const int WM_ERASEBKGND = 0x0014;
+            private readonly IntPtr _brush;
+            private int _left;
+            private int _top;
+            private int _width;
+            private int _height;
+            private byte _alpha;
+            private bool _visible;
+            private bool _disposed;
+
+            public MonitorDimCurtain()
+            {
+                uint colorRef = (uint)(DimR | (DimG << 8) | (DimB << 16));
+                _brush = NativeMethods.CreateSolidBrush(colorRef);
+
+                CreateParams cp = new CreateParams();
+                cp.Caption = "ShakeCursorSpotlightCurtain";
+                cp.Style = NativeMethods.WS_POPUP;
+                cp.ExStyle =
+                    NativeMethods.WS_EX_LAYERED |
+                    NativeMethods.WS_EX_TRANSPARENT |
+                    NativeMethods.WS_EX_TOPMOST |
+                    NativeMethods.WS_EX_TOOLWINDOW |
+                    NativeMethods.WS_EX_NOACTIVATE;
+                cp.X = 0;
+                cp.Y = 0;
+                cp.Width = 64;
+                cp.Height = 64;
+                cp.Parent = IntPtr.Zero;
+
+                CreateHandle(cp);
+                NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_ERASEBKGND && _brush != IntPtr.Zero && m.WParam != IntPtr.Zero)
+                {
+                    NativeMethods.RECT rc;
+                    if (NativeMethods.GetClientRect(Handle, out rc))
+                    {
+                        NativeMethods.FillRect(m.WParam, ref rc, _brush);
+                        m.Result = new IntPtr(1);
+                        return;
+                    }
+                }
+                base.WndProc(ref m);
+            }
+
+            public void ShowAt(int left, int top, int width, int height, byte alpha)
+            {
+                if (_disposed || Handle == IntPtr.Zero || width <= 0 || height <= 0 || alpha == 0)
+                {
+                    HideCurtain();
+                    return;
+                }
+
+                bool boundsChanged = (!_visible || _left != left || _top != top || _width != width || _height != height);
+                if (!_visible || _alpha != alpha)
+                {
+                    NativeMethods.SetLayeredWindowAttributes(Handle, 0, alpha, NativeMethods.LWA_ALPHA);
+                    _alpha = alpha;
+                }
+
+                if (boundsChanged)
+                {
+                    NativeMethods.SetWindowPos(
+                        Handle,
+                        NativeMethods.HWND_TOPMOST,
+                        left,
+                        top,
+                        width,
+                        height,
+                        NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+                    _left = left;
+                    _top = top;
+                    _width = width;
+                    _height = height;
+                    _visible = true;
+                }
+            }
+
+            public void HideCurtain()
+            {
+                if (!_visible)
+                {
+                    return;
+                }
+                _visible = false;
+                if (!_disposed && Handle != IntPtr.Zero)
+                {
+                    try
+                    {
+                        NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
+                    }
+                    catch
+                    {
+                        // Ignore shutdown hide errors
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+                _disposed = true;
+                _visible = false;
+                if (Handle != IntPtr.Zero)
+                {
+                    try
+                    {
+                        NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
+                    }
+                    catch
+                    {
+                        // Ignore
+                    }
+                    DestroyHandle();
+                }
+                if (_brush != IntPtr.Zero)
+                {
+                    NativeMethods.DeleteObject(_brush);
+                }
+            }
+        }
+
+        private List<MonitorBounds> _cachedMonitors;
+        private readonly List<MonitorDimCurtain> _secondaryCurtains = new List<MonitorDimCurtain>();
 
         private static readonly int[] Profile1 = new int[] { 58, 190, 58 };
         private static readonly int[] Profile2 = new int[] { 44, 155, 200, 155, 44 };
@@ -388,6 +524,8 @@ namespace ShakeCursor
 
                 _lastConstAlpha = constAlpha;
 
+                UpdateSecondaryCurtains(showSpotlight, constAlpha, _monLeft, _monTop, _monWidth, _monHeight);
+
                 if (!_isVisible || surfaceRecreated)
                 {
                     NativeMethods.SetWindowPos(
@@ -598,10 +736,76 @@ namespace ShakeCursor
             _hasPrevHole = false;
             _hasPrevCrosshair = false;
             _hasLastFrame = false;
+            _cachedMonitors = null;
+            DisposeSecondaryCurtains();
+        }
+
+        private void UpdateSecondaryCurtains(bool showSpotlight, byte constAlpha, int activeLeft, int activeTop, int activeWidth, int activeHeight)
+        {
+            if (!showSpotlight || constAlpha == 0)
+            {
+                HideSecondaryCurtains();
+                return;
+            }
+
+            if (_cachedMonitors == null)
+            {
+                _cachedMonitors = MonitorNavigator.GetAllMonitors();
+            }
+
+            if (_cachedMonitors == null || _cachedMonitors.Count <= 1)
+            {
+                HideSecondaryCurtains();
+                return;
+            }
+
+            byte curtainAlpha = AnimationStateMachine.ComputeSecondaryCurtainAlpha(constAlpha, MaxAlpha);
+            int used = 0;
+            for (int i = 0; i < _cachedMonitors.Count; i++)
+            {
+                MonitorBounds m = _cachedMonitors[i];
+                int mw = m.Right - m.Left;
+                int mh = m.Bottom - m.Top;
+                if (m.Left == activeLeft && m.Top == activeTop && mw == activeWidth && mh == activeHeight)
+                {
+                    continue;
+                }
+
+                while (_secondaryCurtains.Count <= used)
+                {
+                    _secondaryCurtains.Add(new MonitorDimCurtain());
+                }
+
+                _secondaryCurtains[used].ShowAt(m.Left, m.Top, mw, mh, curtainAlpha);
+                used++;
+            }
+
+            for (int i = used; i < _secondaryCurtains.Count; i++)
+            {
+                _secondaryCurtains[i].HideCurtain();
+            }
+        }
+
+        private void HideSecondaryCurtains()
+        {
+            for (int i = 0; i < _secondaryCurtains.Count; i++)
+            {
+                _secondaryCurtains[i].HideCurtain();
+            }
+        }
+
+        private void DisposeSecondaryCurtains()
+        {
+            for (int i = 0; i < _secondaryCurtains.Count; i++)
+            {
+                _secondaryCurtains[i].Dispose();
+            }
+            _secondaryCurtains.Clear();
         }
 
         public void HideSpotlight()
         {
+            HideSecondaryCurtains();
             if (!_isVisible && Handle == IntPtr.Zero)
             {
                 return;
@@ -624,6 +828,7 @@ namespace ShakeCursor
         public void ResetCache()
         {
             HideSpotlight();
+            _cachedMonitors = null;
             DisposeSurface();
         }
 
@@ -734,6 +939,8 @@ namespace ShakeCursor
             _hasPrevHole = false;
             _hasPrevCrosshair = false;
             _hasLastFrame = false;
+            _cachedMonitors = null;
+            DisposeSecondaryCurtains();
         }
 
         public void Dispose()

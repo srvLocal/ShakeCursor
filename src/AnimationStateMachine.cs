@@ -314,6 +314,14 @@ namespace ShakeCursor
             return (oa << 24) | (or << 16) | (og << 8) | ob;
         }
 
+        public static byte ComputeSecondaryCurtainAlpha(byte spotlightConstAlpha, int maxDimAlpha)
+        {
+            int clampedMax = maxDimAlpha;
+            if (clampedMax < 0) clampedMax = 0;
+            if (clampedMax > 255) clampedMax = 255;
+            return (byte)((clampedMax * spotlightConstAlpha + 127) / 255);
+        }
+
         private static double EaseOutCubic(double t)
         {
             double inv = 1.0 - t;

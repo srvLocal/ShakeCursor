@@ -22,7 +22,16 @@ namespace ShakeCursor
         private bool _clickMonitoringEnabled;
         private bool _hotkeysRegistered;
         private bool _quickHotkeysRegistered;
+        private string _regLeftCanonical = string.Empty;
+        private string _regRightCanonical = string.Empty;
+        private string _regPauseCanonical = string.Empty;
+        private string _regSettingsCanonical = string.Empty;
         private bool _disposed;
+
+        public bool IsTeleportLeftRegistered { get; private set; }
+        public bool IsTeleportRightRegistered { get; private set; }
+        public bool IsPauseHotkeyRegistered { get; private set; }
+        public bool IsSettingsHotkeyRegistered { get; private set; }
 
         private IntPtr _rawBuffer;
         private int _rawBufferSize;
@@ -117,27 +126,46 @@ namespace ShakeCursor
 
         public void SetTeleportHotkeys(bool enabled)
         {
+            SetTeleportHotkeys(enabled, "Ctrl+Alt+Left", "Ctrl+Alt+Right");
+        }
+
+        public void SetTeleportHotkeys(bool enabled, string leftHotkey, string rightHotkey)
+        {
             if (_disposed || Handle == IntPtr.Zero)
             {
                 return;
             }
 
-            if (enabled == _hotkeysRegistered)
+            string normLeft = HotkeySpec.NormalizeOrDefault(leftHotkey, "Ctrl+Alt+Left");
+            string normRight = HotkeySpec.NormalizeOrDefault(rightHotkey, "Ctrl+Alt+Right");
+
+            if (!enabled)
+            {
+                UnregisterTeleportHotkeys();
+                return;
+            }
+
+            if (_hotkeysRegistered &&
+                string.Equals(_regLeftCanonical, normLeft, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_regRightCanonical, normRight, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            if (enabled)
-            {
-                uint mods = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
-                bool okLeft = NativeMethods.RegisterHotKey(Handle, HotkeyJumpLeftId, mods, NativeMethods.VK_LEFT);
-                bool okRight = NativeMethods.RegisterHotKey(Handle, HotkeyJumpRightId, mods, NativeMethods.VK_RIGHT);
-                _hotkeysRegistered = okLeft || okRight;
-            }
-            else
-            {
-                UnregisterTeleportHotkeys();
-            }
+            UnregisterTeleportHotkeys();
+
+            HotkeySpec leftSpec;
+            HotkeySpec rightSpec;
+            bool okLeft = HotkeySpec.TryParse(normLeft, out leftSpec) &&
+                          NativeMethods.RegisterHotKey(Handle, HotkeyJumpLeftId, leftSpec.Modifiers | NativeMethods.MOD_NOREPEAT, leftSpec.VirtualKey);
+            bool okRight = HotkeySpec.TryParse(normRight, out rightSpec) &&
+                           NativeMethods.RegisterHotKey(Handle, HotkeyJumpRightId, rightSpec.Modifiers | NativeMethods.MOD_NOREPEAT, rightSpec.VirtualKey);
+
+            IsTeleportLeftRegistered = okLeft;
+            IsTeleportRightRegistered = okRight;
+            _regLeftCanonical = normLeft;
+            _regRightCanonical = normRight;
+            _hotkeysRegistered = true;
         }
 
         private void UnregisterTeleportHotkeys()
@@ -148,6 +176,10 @@ namespace ShakeCursor
             }
 
             _hotkeysRegistered = false;
+            IsTeleportLeftRegistered = false;
+            IsTeleportRightRegistered = false;
+            _regLeftCanonical = string.Empty;
+            _regRightCanonical = string.Empty;
             try
             {
                 if (Handle != IntPtr.Zero)
@@ -164,27 +196,46 @@ namespace ShakeCursor
 
         public void SetQuickHotkeys(bool enabled)
         {
+            SetQuickHotkeys(enabled, "Ctrl+Alt+P", "Ctrl+Alt+S");
+        }
+
+        public void SetQuickHotkeys(bool enabled, string pauseHotkey, string settingsHotkey)
+        {
             if (_disposed || Handle == IntPtr.Zero)
             {
                 return;
             }
 
-            if (enabled == _quickHotkeysRegistered)
+            string normPause = HotkeySpec.NormalizeOrDefault(pauseHotkey, "Ctrl+Alt+P");
+            string normSettings = HotkeySpec.NormalizeOrDefault(settingsHotkey, "Ctrl+Alt+S");
+
+            if (!enabled)
+            {
+                UnregisterQuickHotkeys();
+                return;
+            }
+
+            if (_quickHotkeysRegistered &&
+                string.Equals(_regPauseCanonical, normPause, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(_regSettingsCanonical, normSettings, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            if (enabled)
-            {
-                uint mods = NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT;
-                bool okPause = NativeMethods.RegisterHotKey(Handle, HotkeyTogglePauseId, mods, NativeMethods.VK_P);
-                bool okSettings = NativeMethods.RegisterHotKey(Handle, HotkeyOpenSettingsId, mods, NativeMethods.VK_S);
-                _quickHotkeysRegistered = okPause || okSettings;
-            }
-            else
-            {
-                UnregisterQuickHotkeys();
-            }
+            UnregisterQuickHotkeys();
+
+            HotkeySpec pauseSpec;
+            HotkeySpec settingsSpec;
+            bool okPause = HotkeySpec.TryParse(normPause, out pauseSpec) &&
+                           NativeMethods.RegisterHotKey(Handle, HotkeyTogglePauseId, pauseSpec.Modifiers | NativeMethods.MOD_NOREPEAT, pauseSpec.VirtualKey);
+            bool okSettings = HotkeySpec.TryParse(normSettings, out settingsSpec) &&
+                              NativeMethods.RegisterHotKey(Handle, HotkeyOpenSettingsId, settingsSpec.Modifiers | NativeMethods.MOD_NOREPEAT, settingsSpec.VirtualKey);
+
+            IsPauseHotkeyRegistered = okPause;
+            IsSettingsHotkeyRegistered = okSettings;
+            _regPauseCanonical = normPause;
+            _regSettingsCanonical = normSettings;
+            _quickHotkeysRegistered = true;
         }
 
         private void UnregisterQuickHotkeys()
@@ -195,6 +246,10 @@ namespace ShakeCursor
             }
 
             _quickHotkeysRegistered = false;
+            IsPauseHotkeyRegistered = false;
+            IsSettingsHotkeyRegistered = false;
+            _regPauseCanonical = string.Empty;
+            _regSettingsCanonical = string.Empty;
             try
             {
                 if (Handle != IntPtr.Zero)

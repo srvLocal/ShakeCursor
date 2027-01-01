@@ -75,6 +75,9 @@ namespace ShakeCursor.Tests
             Run("Test_AppSettings_StylePresets_ApplyAndDetectWithoutClobberingSystemSettings", Test_AppSettings_StylePresets_ApplyAndDetectWithoutClobberingSystemSettings);
             Run("Test_GameGuard_FullscreenBrowsers_AllowsBrowsersButSuppressesGamesAndD3D", Test_GameGuard_FullscreenBrowsers_AllowsBrowsersButSuppressesGamesAndD3D);
             Run("Test_CrosshairTipFactor_And_CompositePremulBgra_Invariants", Test_CrosshairTipFactor_And_CompositePremulBgra_Invariants);
+            Run("Test_HotkeySpec_ParseFormatAndSafetyValidation", Test_HotkeySpec_ParseFormatAndSafetyValidation);
+            Run("Test_AppSettings_V19Hotkeys_DefaultsLegacyRoundTripAndReset", Test_AppSettings_V19Hotkeys_DefaultsLegacyRoundTripAndReset);
+            Run("Test_SecondaryCurtainAlpha_ParityWithPrimaryVeil", Test_SecondaryCurtainAlpha_ParityWithPrimaryVeil);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1115,14 +1118,14 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.8.1.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.8.1.0");
-            AssertEqual("1.8.1", AppVersion.Display, "AppVersion.Display must be 1.8.1");
-            AssertEqual("v1.8.1", AppVersion.Badge, "AppVersion.Badge must be v1.8.1 for build 1");
+            AssertEqual("1.9.0.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.9.0.0");
+            AssertEqual("1.9.0", AppVersion.Display, "AppVersion.Display must be 1.9.0");
+            AssertEqual("v1.9", AppVersion.Badge, "AppVersion.Badge must be v1.9 for build 0");
 
-            AssertEqual("1.8.2.0", AppVersion.FormatFull(new Version(1, 8, 2, 0)), "FormatFull patch");
-            AssertEqual("1.8.2", AppVersion.FormatDisplay(new Version(1, 8, 2, 0)), "FormatDisplay patch");
-            AssertEqual("v1.8.2", AppVersion.FormatBadge(new Version(1, 8, 2, 0)), "FormatBadge patch");
-            AssertEqual("v1.8", AppVersion.FormatBadge(new Version(1, 8, 0, 0)), "FormatBadge minor");
+            AssertEqual("1.9.1.0", AppVersion.FormatFull(new Version(1, 9, 1, 0)), "FormatFull patch");
+            AssertEqual("1.9.1", AppVersion.FormatDisplay(new Version(1, 9, 1, 0)), "FormatDisplay patch");
+            AssertEqual("v1.9.1", AppVersion.FormatBadge(new Version(1, 9, 1, 0)), "FormatBadge patch");
+            AssertEqual("v1.9", AppVersion.FormatBadge(new Version(1, 9, 0, 0)), "FormatBadge minor");
         }
 
         private static void Test_ThemePalette_NormalizeAndCreate()
@@ -1490,6 +1493,100 @@ namespace ShakeCursor.Tests
                     int b = blended & 0xFF;
                     AssertTrue(r <= a && g <= a && b <= a, "Premultiplied invariant R,G,B <= A violated");
                 }
+            }
+        }
+
+        private static void Test_HotkeySpec_ParseFormatAndSafetyValidation()
+        {
+            HotkeySpec spec;
+            AssertTrue(HotkeySpec.TryParse("Ctrl+Alt+P", out spec), "Parse Ctrl+Alt+P");
+            AssertEqual("Ctrl+Alt+P", spec.FormatCanonical(), "Canonical Ctrl+Alt+P");
+            AssertEqual("Ctrl + Alt + P", spec.FormatDisplay(), "Display Ctrl + Alt + P");
+
+            AssertTrue(HotkeySpec.TryParse("ctrl + alt + left", out spec), "Parse case-insensitive Ctrl+Alt+Left");
+            AssertEqual("Ctrl+Alt+Left", spec.FormatCanonical(), "Canonical Left");
+            AssertEqual("Ctrl + Alt + \u2190", spec.FormatDisplay(), "Pretty arrow display");
+
+            AssertTrue(HotkeySpec.TryParse("Ctrl+Shift+F9", out spec), "Parse Ctrl+Shift+F9");
+            AssertEqual("Ctrl+Shift+F9", spec.FormatCanonical(), "Canonical F9");
+
+            AssertTrue(HotkeySpec.TryParse("Shift+F10", out spec), "Bare Shift+F10 allowed");
+            AssertTrue(HotkeySpec.TryParse("Alt+Space", out spec), "Alt+Space allowed");
+
+            AssertFalse(HotkeySpec.TryParse("P", out spec), "Bare letter rejected");
+            AssertFalse(HotkeySpec.TryParse("Shift+A", out spec), "Bare Shift+letter rejected");
+            AssertFalse(HotkeySpec.TryParse("Ctrl+Alt", out spec), "Modifier-only rejected");
+            AssertFalse(HotkeySpec.TryParse("", out spec), "Empty rejected");
+            AssertFalse(HotkeySpec.TryParse("Ctrl+Alt+Escape", out spec), "Escape rejected");
+
+            AssertFalse(HotkeySpec.TryFromKeyInput(true, false, false, 0x11, out spec), "Modifier VK rejected in TryFromKeyInput");
+            AssertFalse(HotkeySpec.TryFromKeyInput(false, false, true, 'A', out spec), "Bare Shift+A rejected in TryFromKeyInput");
+            AssertFalse(HotkeySpec.TryFromKeyInput(true, true, false, 0x1B, out spec), "Escape rejected in TryFromKeyInput");
+            AssertTrue(HotkeySpec.TryFromKeyInput(true, true, false, 'K', out spec), "Ctrl+Alt+K accepted");
+            AssertEqual("Ctrl+Alt+K", spec.FormatCanonical(), "Captured canonical Ctrl+Alt+K");
+        }
+
+        private static void Test_AppSettings_V19Hotkeys_DefaultsLegacyRoundTripAndReset()
+        {
+            AppSettings defaults = new AppSettings();
+            AssertEqual("Ctrl+Alt+P", defaults.HotkeyPause, "Default HotkeyPause");
+            AssertEqual("Ctrl+Alt+S", defaults.HotkeySettings, "Default HotkeySettings");
+            AssertEqual("Ctrl+Alt+Left", defaults.HotkeyTeleportLeft, "Default HotkeyTeleportLeft");
+            AssertEqual("Ctrl+Alt+Right", defaults.HotkeyTeleportRight, "Default HotkeyTeleportRight");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v19_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                // Legacy JSON without Hotkey* keys
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"Enabled\":true,\"Sensitivity\":5}"));
+                AppSettings legacy = AppSettings.Load(tempFile);
+                AssertEqual("Ctrl+Alt+P", legacy.HotkeyPause, "Legacy HotkeyPause default");
+                AssertEqual("Ctrl+Alt+Left", legacy.HotkeyTeleportLeft, "Legacy HotkeyTeleportLeft default");
+
+                // Save custom & invalid fallback
+                legacy.HotkeyPause = "Ctrl+Shift+F9";
+                legacy.HotkeySettings = "invalid_key";
+                legacy.HotkeyTeleportLeft = "Alt+Q";
+                legacy.HotkeyTeleportRight = "Alt+E";
+                AppSettings.Save(legacy, tempFile);
+
+                AppSettings reloaded = AppSettings.Load(tempFile);
+                AssertEqual("Ctrl+Shift+F9", reloaded.HotkeyPause, "Custom HotkeyPause persisted");
+                AssertEqual("Ctrl+Alt+S", reloaded.HotkeySettings, "Invalid hotkey falls back to default");
+                AssertEqual("Alt+Q", reloaded.HotkeyTeleportLeft, "Custom HotkeyTeleportLeft persisted");
+                AssertEqual("Alt+E", reloaded.HotkeyTeleportRight, "Custom HotkeyTeleportRight persisted");
+
+                AppSettings cloned = reloaded.Clone();
+                AssertEqual("Ctrl+Shift+F9", cloned.HotkeyPause, "Clone copies HotkeyPause");
+                AssertEqual("Alt+E", cloned.HotkeyTeleportRight, "Clone copies HotkeyTeleportRight");
+
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HotkeyPause\":\"Ctrl+Shift+P\"}"));
+                AppSettings imported;
+                string err;
+                AssertTrue(AppSettings.TryImport(tempFile, out imported, out err), "TryImport recognizes v1.9 hotkey keys");
+                AssertEqual("Ctrl+Shift+P", imported.HotkeyPause, "Imported HotkeyPause matches");
+
+                imported.ResetToDefaults();
+                AssertEqual("Ctrl+Alt+P", imported.HotkeyPause, "ResetToDefaults restores HotkeyPause");
+                AssertEqual("Ctrl+Alt+Right", imported.HotkeyTeleportRight, "ResetToDefaults restores HotkeyTeleportRight");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        private static void Test_SecondaryCurtainAlpha_ParityWithPrimaryVeil()
+        {
+            AssertEqual((byte)0, AnimationStateMachine.ComputeSecondaryCurtainAlpha(0, 148), "Zero opacity gives 0 curtain alpha");
+            AssertEqual((byte)148, AnimationStateMachine.ComputeSecondaryCurtainAlpha(255, 148), "Full opacity matches MaxAlpha=148");
+
+            byte prev = 0;
+            for (int a = 0; a <= 255; a += 15)
+            {
+                byte cur = AnimationStateMachine.ComputeSecondaryCurtainAlpha((byte)a, 148);
+                AssertTrue(cur >= prev && cur <= 148, "Curtain alpha monotonic in [0,148]");
+                prev = cur;
             }
         }
     }
