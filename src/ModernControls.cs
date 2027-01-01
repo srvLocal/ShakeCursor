@@ -716,6 +716,7 @@ namespace ShakeCursor
         private double _holdDurationMs = 450.0;
         private bool _showLocateRing;
         private bool _previewSpotlight;
+        private bool _previewCrosshair;
         private Color _ringColor;
 
         private PreviewAnimMode _animMode = PreviewAnimMode.None;
@@ -754,10 +755,15 @@ namespace ShakeCursor
 
         public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor)
         {
-            SyncParametersSilently(sensitivity, maxScale, holdDurationMs, showLocateRing, ringColor, false);
+            SyncParametersSilently(sensitivity, maxScale, holdDurationMs, showLocateRing, ringColor, false, false);
         }
 
         public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor, bool previewSpotlight)
+        {
+            SyncParametersSilently(sensitivity, maxScale, holdDurationMs, showLocateRing, ringColor, previewSpotlight, false);
+        }
+
+        public void SyncParametersSilently(int sensitivity, double maxScale, double holdDurationMs, bool showLocateRing, Color ringColor, bool previewSpotlight, bool previewCrosshair)
         {
             _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
             _maxScale = maxScale;
@@ -765,6 +771,7 @@ namespace ShakeCursor
             _showLocateRing = showLocateRing;
             _ringColor = ringColor;
             _previewSpotlight = previewSpotlight;
+            _previewCrosshair = previewCrosshair;
 
             _targetHeightPx = MapScaleToHeightPx(_maxScale);
             _currentHeightPx = _targetHeightPx;
@@ -773,6 +780,20 @@ namespace ShakeCursor
             _holdProgress = -1.0f;
             _pulseStartMs = -1;
             _pulseProgress = 1.0;
+            Invalidate();
+        }
+
+        public void OnCrosshairPreview(bool enabled)
+        {
+            _previewCrosshair = enabled;
+            if (enabled)
+            {
+                _animMode = PreviewAnimMode.RingPop;
+                _animStartMs = _clock.ElapsedMilliseconds;
+                _wiggleOffsetX = 0.0f;
+                _holdProgress = -1.0f;
+                EnsureTimerRunning();
+            }
             Invalidate();
         }
 
@@ -1219,6 +1240,31 @@ namespace ShakeCursor
                             pgb.SurroundColors = new Color[] { Color.FromArgb(0, 8, 10, 16) };
                             g.FillPath(pgb, spotPath);
                         }
+                    }
+                }
+
+                if (_previewCrosshair)
+                {
+                    float chCx = stageCenterX + _wiggleOffsetX;
+                    float chCy = stageCenterY;
+                    float gap = 11.0f;
+                    bool isWhiteLine = _ringColor.R > 215 && _ringColor.G > 215 && _ringColor.B > 215;
+                    if (isWhiteLine)
+                    {
+                        using (Pen backPen = new Pen(Color.FromArgb(90, 18, 18, 24), 3.0f))
+                        {
+                            if (chCx - gap > stage.Left + 2.0f) g.DrawLine(backPen, stage.Left + 2.0f, chCy, chCx - gap, chCy);
+                            if (chCx + gap < stage.Right - 2.0f) g.DrawLine(backPen, chCx + gap, chCy, stage.Right - 2.0f, chCy);
+                            if (chCy - gap > stage.Top + 2.0f) g.DrawLine(backPen, chCx, stage.Top + 2.0f, chCx, chCy - gap);
+                            if (chCy + gap < stage.Bottom - 2.0f) g.DrawLine(backPen, chCx, chCy + gap, chCx, stage.Bottom - 2.0f);
+                        }
+                    }
+                    using (Pen chPen = new Pen(Color.FromArgb(190, _ringColor), 1.3f))
+                    {
+                        if (chCx - gap > stage.Left + 2.0f) g.DrawLine(chPen, stage.Left + 2.0f, chCy, chCx - gap, chCy);
+                        if (chCx + gap < stage.Right - 2.0f) g.DrawLine(chPen, chCx + gap, chCy, stage.Right - 2.0f, chCy);
+                        if (chCy - gap > stage.Top + 2.0f) g.DrawLine(chPen, chCx, stage.Top + 2.0f, chCx, chCy - gap);
+                        if (chCy + gap < stage.Bottom - 2.0f) g.DrawLine(chPen, chCx, chCy + gap, chCx, stage.Bottom - 2.0f);
                     }
                 }
 
@@ -2363,6 +2409,7 @@ namespace ShakeCursor
         Refresh,
         Export,
         Import,
+        Preset,
         Reset,
         Exit
     }
@@ -2905,6 +2952,21 @@ namespace ShakeCursor
                         g.DrawLine(p, cx - 4.2f, cy + 4.5f, cx + 4.2f, cy + 4.5f);
                         break;
 
+                    case TrayMenuIconKind.Preset:
+                        PointF[] sparkle = new PointF[]
+                        {
+                            new PointF(cx, cy - 5.2f),
+                            new PointF(cx + 1.5f, cy - 1.5f),
+                            new PointF(cx + 5.2f, cy),
+                            new PointF(cx + 1.5f, cy + 1.5f),
+                            new PointF(cx, cy + 5.2f),
+                            new PointF(cx - 1.5f, cy + 1.5f),
+                            new PointF(cx - 5.2f, cy),
+                            new PointF(cx - 1.5f, cy - 1.5f)
+                        };
+                        g.DrawPolygon(p, sparkle);
+                        break;
+
                     case TrayMenuIconKind.Reset:
                         g.DrawArc(p, cx - 4.6f, cy - 4.6f, 9.2f, 9.2f, 210, 285);
                         g.DrawLines(p, new PointF[]
@@ -3015,14 +3077,17 @@ namespace ShakeCursor
     {
         Autostart,
         Fullscreen,
+        Browser,
         GameShield,
         Keyboard,
         Monitors,
         PulseRing,
         Spotlight,
+        Crosshair,
         ClickRipple,
         QuickHotkeys,
         TrayIcon,
+        Wake,
         Shortcut,
         Launch
     }
@@ -3246,6 +3311,20 @@ namespace ShakeCursor
                         g.DrawLines(p, new PointF[] { new PointF(cx + 2.0f, cy + 5.5f), new PointF(cx + 5.5f, cy + 5.5f), new PointF(cx + 5.5f, cy + 2.0f) });
                         break;
 
+                    case SettingIconKind.Browser:
+                        // Rounded browser frame + title bar + 2 tiny dots
+                        using (GraphicsPath bp = ThemePalette.CreateRoundedRectPath(cx - 5.8f, cy - 4.6f, 11.6f, 9.2f, 2.0f))
+                        {
+                            g.DrawPath(p, bp);
+                        }
+                        g.DrawLine(p, cx - 5.4f, cy - 1.5f, cx + 5.4f, cy - 1.5f);
+                        using (SolidBrush bdot = new SolidBrush(color))
+                        {
+                            g.FillEllipse(bdot, cx - 3.9f, cy - 3.6f, 1.5f, 1.5f);
+                            g.FillEllipse(bdot, cx - 1.5f, cy - 3.6f, 1.5f, 1.5f);
+                        }
+                        break;
+
                     case SettingIconKind.GameShield:
                         // Minimal shield + tiny checkmark
                         PointF[] shield = new PointF[]
@@ -3295,6 +3374,23 @@ namespace ShakeCursor
                         {
                             g.FillEllipse(core, cx - 2.6f, cy - 2.6f, 5.2f, 5.2f);
                         }
+                        break;
+
+                    case SettingIconKind.Crosshair:
+                        // Four cardinal reticle lines around an open center gap
+                        g.DrawLine(p, cx - 6.0f, cy, cx - 2.3f, cy);
+                        g.DrawLine(p, cx + 2.3f, cy, cx + 6.0f, cy);
+                        g.DrawLine(p, cx, cy - 6.0f, cx, cy - 2.3f);
+                        g.DrawLine(p, cx, cy + 2.3f, cx, cy + 6.0f);
+                        break;
+
+                    case SettingIconKind.Wake:
+                        // Horizon line + rising half-sun arc + 3 short rays
+                        g.DrawLine(p, cx - 5.8f, cy + 2.8f, cx + 5.8f, cy + 2.8f);
+                        g.DrawArc(p, cx - 3.6f, cy - 0.8f, 7.2f, 7.2f, 180, 180);
+                        g.DrawLine(p, cx, cy - 5.2f, cx, cy - 3.2f);
+                        g.DrawLine(p, cx - 4.2f, cy - 3.2f, cx - 2.9f, cy - 1.9f);
+                        g.DrawLine(p, cx + 4.2f, cy - 3.2f, cx + 2.9f, cy - 1.9f);
                         break;
 
                     case SettingIconKind.QuickHotkeys:

@@ -26,7 +26,7 @@ namespace ShakeCursor
                 // Fallback below
             }
 
-            return new Version(1, 7, 0, 0);
+            return new Version(1, 8, 0, 0);
         }
 
         public static string Full
@@ -48,7 +48,7 @@ namespace ShakeCursor
         {
             if (v == null)
             {
-                return "1.7.0.0";
+                return "1.8.0.0";
             }
 
             int build = v.Build >= 0 ? v.Build : 0;
@@ -60,7 +60,7 @@ namespace ShakeCursor
         {
             if (v == null)
             {
-                return "1.7.0";
+                return "1.8.0";
             }
 
             int build = v.Build >= 0 ? v.Build : 0;
@@ -71,7 +71,7 @@ namespace ShakeCursor
         {
             if (v == null)
             {
-                return "v1.7";
+                return "v1.8";
             }
 
             int build = v.Build >= 0 ? v.Build : 0;

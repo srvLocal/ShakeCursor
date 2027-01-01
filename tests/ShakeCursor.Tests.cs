@@ -71,6 +71,10 @@ namespace ShakeCursor.Tests
             Run("Test_GameGuard_ElevatedShellProcesses_Detected", Test_GameGuard_ElevatedShellProcesses_Detected);
             Run("Test_SpotlightRadialVeilFactor_SmoothAndBounded", Test_SpotlightRadialVeilFactor_SmoothAndBounded);
             Run("Test_AppSettings_HoldDurationMs_CustomRangeAndLegacyMigration", Test_AppSettings_HoldDurationMs_CustomRangeAndLegacyMigration);
+            Run("Test_AppSettings_V18Fields_DefaultsLegacyAndRoundTrip", Test_AppSettings_V18Fields_DefaultsLegacyAndRoundTrip);
+            Run("Test_AppSettings_StylePresets_ApplyAndDetectWithoutClobberingSystemSettings", Test_AppSettings_StylePresets_ApplyAndDetectWithoutClobberingSystemSettings);
+            Run("Test_GameGuard_FullscreenBrowsers_AllowsBrowsersButSuppressesGamesAndD3D", Test_GameGuard_FullscreenBrowsers_AllowsBrowsersButSuppressesGamesAndD3D);
+            Run("Test_CrosshairTipFactor_And_CompositePremulBgra_Invariants", Test_CrosshairTipFactor_And_CompositePremulBgra_Invariants);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1111,14 +1115,14 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.5.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.5.0");
-            AssertEqual("1.7.5", AppVersion.Display, "AppVersion.Display must be 1.7.5");
-            AssertEqual("v1.7.5", AppVersion.Badge, "AppVersion.Badge must be v1.7.5 for build 5");
+            AssertEqual("1.8.0.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.8.0.0");
+            AssertEqual("1.8.0", AppVersion.Display, "AppVersion.Display must be 1.8.0");
+            AssertEqual("v1.8", AppVersion.Badge, "AppVersion.Badge must be v1.8 for build 0");
 
-            AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
-            AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
-            AssertEqual("v1.7.1", AppVersion.FormatBadge(new Version(1, 7, 1, 0)), "FormatBadge patch");
-            AssertEqual("v1.7", AppVersion.FormatBadge(new Version(1, 7, 0, 0)), "FormatBadge minor");
+            AssertEqual("1.8.1.0", AppVersion.FormatFull(new Version(1, 8, 1, 0)), "FormatFull patch");
+            AssertEqual("1.8.1", AppVersion.FormatDisplay(new Version(1, 8, 1, 0)), "FormatDisplay patch");
+            AssertEqual("v1.8.1", AppVersion.FormatBadge(new Version(1, 8, 1, 0)), "FormatBadge patch");
+            AssertEqual("v1.8", AppVersion.FormatBadge(new Version(1, 8, 0, 0)), "FormatBadge minor");
         }
 
         private static void Test_ThemePalette_NormalizeAndCreate()
@@ -1307,6 +1311,186 @@ namespace ShakeCursor.Tests
             AssertEqual(AnimationPhase.Holding, anim.Phase, "Should still be holding at 1400ms (1200ms hold)");
             anim.Update(1750);
             AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Should begin shrinking after 1500ms hold elapsed");
+        }
+
+        private static void Test_AppSettings_V18Fields_DefaultsLegacyAndRoundTrip()
+        {
+            AppSettings defaults = new AppSettings();
+            AssertTrue(defaults.AllowFullscreenBrowsers, "Default AllowFullscreenBrowsers must be true");
+            AssertFalse(defaults.CrosshairOnLocate, "Default CrosshairOnLocate must be false");
+            AssertFalse(defaults.LocateOnWake, "Default LocateOnWake must be false");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_v18_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                // Legacy v1.7 JSON without v1.8 keys
+                string legacyJson = "{\"Enabled\":true,\"MaxScale\":4.0,\"Sensitivity\":5,\"SpotlightOnLocate\":true}";
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes(legacyJson));
+
+                AppSettings legacy = AppSettings.Load(tempFile);
+                AssertTrue(legacy.AllowFullscreenBrowsers, "Legacy JSON AllowFullscreenBrowsers defaults to true");
+                AssertFalse(legacy.CrosshairOnLocate, "Legacy JSON CrosshairOnLocate defaults to false");
+                AssertFalse(legacy.LocateOnWake, "Legacy JSON LocateOnWake defaults to false");
+
+                legacy.AllowFullscreenBrowsers = false;
+                legacy.CrosshairOnLocate = true;
+                legacy.LocateOnWake = true;
+                AppSettings.Save(legacy, tempFile);
+
+                AppSettings reloaded = AppSettings.Load(tempFile);
+                AssertFalse(reloaded.AllowFullscreenBrowsers, "Saved AllowFullscreenBrowsers persists");
+                AssertTrue(reloaded.CrosshairOnLocate, "Saved CrosshairOnLocate persists");
+                AssertTrue(reloaded.LocateOnWake, "Saved LocateOnWake persists");
+
+                AppSettings cloned = reloaded.Clone();
+                AssertFalse(cloned.AllowFullscreenBrowsers, "Clone copies AllowFullscreenBrowsers");
+                AssertTrue(cloned.CrosshairOnLocate, "Clone copies CrosshairOnLocate");
+                AssertTrue(cloned.LocateOnWake, "Clone copies LocateOnWake");
+
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"CrosshairOnLocate\":true,\"LocateOnWake\":true,\"AllowFullscreenBrowsers\":false}"));
+                AppSettings imported;
+                string err;
+                AssertTrue(AppSettings.TryImport(tempFile, out imported, out err), "TryImport recognizes v1.8 keys: " + (err ?? ""));
+                AssertTrue(imported.CrosshairOnLocate && imported.LocateOnWake && !imported.AllowFullscreenBrowsers, "Imported v1.8 fields match");
+
+                imported.ResetToDefaults();
+                AssertTrue(imported.AllowFullscreenBrowsers, "ResetToDefaults restores AllowFullscreenBrowsers=true");
+                AssertFalse(imported.CrosshairOnLocate, "ResetToDefaults restores CrosshairOnLocate=false");
+                AssertFalse(imported.LocateOnWake, "ResetToDefaults restores LocateOnWake=false");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+        }
+
+        private static void Test_AppSettings_StylePresets_ApplyAndDetectWithoutClobberingSystemSettings()
+        {
+            AppSettings s = new AppSettings();
+            s.AutoStart = true;
+            s.Language = "en";
+            s.ThemeMode = "Light";
+            s.ShowTrayIcon = false;
+            s.Enabled = false;
+            s.PauseInFullscreen = false;
+            s.AllowFullscreenBrowsers = false;
+            s.AutoDetectGames = false;
+            s.MonitorTeleportHotkey = false;
+            s.QuickHotkeys = false;
+            s.RingColorPreset = "Emerald";
+            s.AddManualExclusion("doom.exe");
+
+            s.ApplyStylePreset("Mac");
+            AssertEqual("Mac", s.GetMatchingStylePreset(), "Mac preset detected");
+            AssertEqual(5, s.Sensitivity, "Mac sensitivity");
+            AssertEqual(4.0, s.MaxScale, "Mac max scale");
+            AssertEqual(450, s.HoldDurationMs, "Mac hold duration");
+            AssertFalse(s.ShowLocateRing || s.SpotlightOnLocate || s.CrosshairOnLocate || s.ClickHighlight, "Mac disables extra effects");
+
+            s.ApplyStylePreset("Ultra");
+            AssertEqual("Ultra", s.GetMatchingStylePreset(), "Ultra preset detected");
+            AssertEqual(6, s.Sensitivity, "Ultra sensitivity");
+            AssertEqual(5.0, s.MaxScale, "Ultra max scale");
+            AssertEqual(650, s.HoldDurationMs, "Ultra hold duration");
+            AssertTrue(s.ShowLocateRing && s.SpotlightOnLocate && s.CrosshairOnLocate && s.DoubleCtrlLocate && s.LocateOnWake, "Ultra enables multi-monitor helpers");
+            AssertFalse(s.ClickHighlight, "Ultra leaves ClickHighlight off");
+
+            s.ApplyStylePreset("Presentation");
+            AssertEqual("Presentation", s.GetMatchingStylePreset(), "Presentation preset detected");
+            AssertEqual(5, s.Sensitivity, "Presentation sensitivity");
+            AssertEqual(4.5, s.MaxScale, "Presentation max scale");
+            AssertEqual(700, s.HoldDurationMs, "Presentation hold duration");
+            AssertTrue(s.ShowLocateRing && s.SpotlightOnLocate && s.ClickHighlight && s.DoubleCtrlLocate, "Presentation enables demo helpers");
+            AssertFalse(s.CrosshairOnLocate, "Presentation disables crosshair");
+
+            // Ensure non-visual settings were NEVER clobbered
+            AssertTrue(s.AutoStart, "AutoStart preserved");
+            AssertEqual("en", s.Language, "Language preserved");
+            AssertEqual("Light", s.ThemeMode, "ThemeMode preserved");
+            AssertFalse(s.ShowTrayIcon, "ShowTrayIcon preserved");
+            AssertFalse(s.Enabled, "Enabled preserved");
+            AssertFalse(s.PauseInFullscreen, "PauseInFullscreen preserved");
+            AssertFalse(s.AllowFullscreenBrowsers, "AllowFullscreenBrowsers preserved");
+            AssertFalse(s.AutoDetectGames, "AutoDetectGames preserved");
+            AssertFalse(s.MonitorTeleportHotkey, "MonitorTeleportHotkey preserved");
+            AssertFalse(s.QuickHotkeys, "QuickHotkeys preserved");
+            AssertEqual("Emerald", s.RingColorPreset, "RingColorPreset preserved");
+            AssertEqual(1, s.ExcludedProcesses.Count, "Exclusions preserved");
+
+            // Tweaking one property leaves no matching preset
+            s.MaxScale = 5.5;
+            AssertEqual<string>(null, s.GetMatchingStylePreset(), "Custom tweak returns null preset match");
+        }
+
+        private static void Test_GameGuard_FullscreenBrowsers_AllowsBrowsersButSuppressesGamesAndD3D()
+        {
+            AssertTrue(GameGuard.IsKnownBrowserProcess("chrome.exe"), "chrome.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("msedge.exe"), "msedge.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("firefox.exe"), "firefox.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("browser.exe"), "Yandex browser.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess(@"C:\Users\Test\AppData\Local\Programs\Opera GX\opera_gx.exe"), "Full path Opera GX recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("brave.exe"), "brave.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("vivaldi.exe"), "vivaldi.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("arc.exe"), "arc.exe recognized");
+            AssertTrue(GameGuard.IsKnownBrowserProcess("zen.exe"), "zen.exe recognized");
+
+            AssertFalse(GameGuard.IsKnownBrowserProcess("vlc.exe"), "VLC media player is not a browser");
+            AssertFalse(GameGuard.IsKnownBrowserProcess("cs2.exe"), "CS2 is not a browser");
+            AssertFalse(GameGuard.IsKnownBrowserProcess("powerpnt.exe"), "PowerPoint is not a browser");
+
+            // PauseInFullscreen=false never suppresses
+            AssertFalse(GameGuard.ShouldSuppressForFullscreen(false, false, "cs2.exe", NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN, false, true), "Disabled PauseInFullscreen never suppresses");
+
+            // Fullscreen browser with QUNS_BUSY + fullscreen rect: ALLOWED when AllowFullscreenBrowsers=true
+            AssertFalse(GameGuard.ShouldSuppressForFullscreen(true, true, "browser.exe", NativeMethods.QUNS_BUSY, false, true), "Allowed fullscreen browser ignores QUNS_BUSY and fullscreen rect");
+            AssertTrue(GameGuard.ShouldSuppressForFullscreen(true, false, "browser.exe", NativeMethods.QUNS_BUSY, false, true), "Disabling AllowFullscreenBrowsers restores pause for browser");
+
+            // Exclusive D3D fullscreen and presentation mode ALWAYS suppress even for browsers
+            AssertTrue(GameGuard.ShouldSuppressForFullscreen(true, true, "chrome.exe", NativeMethods.QUNS_RUNNING_D3D_FULL_SCREEN, true, false), "D3D fullscreen always suppresses");
+            AssertTrue(GameGuard.ShouldSuppressForFullscreen(true, true, "chrome.exe", NativeMethods.QUNS_PRESENTATION_MODE, true, false), "Presentation mode always suppresses");
+
+            // Non-browser fullscreen app ALWAYS suppresses
+            AssertTrue(GameGuard.ShouldSuppressForFullscreen(true, true, "vlc.exe", 5, false, true), "Fullscreen video player still suppresses");
+            AssertTrue(GameGuard.ShouldSuppressForFullscreen(true, true, "cs2.exe", NativeMethods.QUNS_BUSY, false, true), "Fullscreen game still suppresses");
+        }
+
+        private static void Test_CrosshairTipFactor_And_CompositePremulBgra_Invariants()
+        {
+            AssertEqual(0.0, AnimationStateMachine.ComputeCrosshairTipFactor(0.0, 40.0, 24.0), "Inside gap must be 0");
+            AssertEqual(0.0, AnimationStateMachine.ComputeCrosshairTipFactor(40.0, 40.0, 24.0), "Gap boundary must be 0");
+            AssertEqual(1.0, AnimationStateMachine.ComputeCrosshairTipFactor(64.0, 40.0, 24.0), "Beyond fade must be 1");
+            AssertEqual(1.0, AnimationStateMachine.ComputeCrosshairTipFactor(200.0, 40.0, 24.0), "Far beyond fade must be 1");
+
+            double prev = 0.0;
+            for (int d = 41; d <= 64; d++)
+            {
+                double v = AnimationStateMachine.ComputeCrosshairTipFactor(d, 40.0, 24.0);
+                AssertTrue(v >= prev && v <= 1.0, "Tip factor monotonic in [0,1]");
+                prev = v;
+            }
+
+            int transparent = 0;
+            int whiteHalf = AnimationStateMachine.MakePremulBgra(128, 255, 255, 255);
+            int blueFull = AnimationStateMachine.MakePremulBgra(255, 47, 124, 246);
+            int dimBg = AnimationStateMachine.MakePremulBgra(148, 8, 10, 16);
+
+            AssertEqual(dimBg, AnimationStateMachine.CompositePremulBgra(transparent, dimBg), "Zero alpha src preserves dst");
+            AssertEqual(blueFull, AnimationStateMachine.CompositePremulBgra(blueFull, dimBg), "Opaque src replaces dst");
+            AssertEqual(whiteHalf, AnimationStateMachine.CompositePremulBgra(whiteHalf, transparent), "Src over transparent equals src");
+
+            int[] samples = new int[] { transparent, whiteHalf, blueFull, dimBg, AnimationStateMachine.MakePremulBgra(190, 34, 197, 94), AnimationStateMachine.MakePremulBgra(85, 18, 18, 24) };
+            for (int i = 0; i < samples.Length; i++)
+            {
+                for (int j = 0; j < samples.Length; j++)
+                {
+                    int blended = AnimationStateMachine.CompositePremulBgra(samples[i], samples[j]);
+                    int a = (blended >> 24) & 0xFF;
+                    int r = (blended >> 16) & 0xFF;
+                    int g = (blended >> 8) & 0xFF;
+                    int b = blended & 0xFF;
+                    AssertTrue(r <= a && g <= a && b <= a, "Premultiplied invariant R,G,B <= A violated");
+                }
+            }
         }
     }
 }

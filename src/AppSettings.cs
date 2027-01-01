@@ -80,6 +80,15 @@ namespace ShakeCursor
         [DataMember]
         public bool QuickHotkeys { get; set; }
 
+        [DataMember]
+        public bool AllowFullscreenBrowsers { get; set; }
+
+        [DataMember]
+        public bool CrosshairOnLocate { get; set; }
+
+        [DataMember]
+        public bool LocateOnWake { get; set; }
+
         public AppSettings()
         {
             ApplyDefaults();
@@ -120,6 +129,91 @@ namespace ShakeCursor
             ThemeMode = "Auto";
             SpotlightOnLocate = false;
             QuickHotkeys = true;
+            AllowFullscreenBrowsers = true;
+            CrosshairOnLocate = false;
+            LocateOnWake = false;
+        }
+
+        public void ApplyStylePreset(string presetName)
+        {
+            if (string.Equals(presetName, "Ultra", StringComparison.OrdinalIgnoreCase))
+            {
+                Sensitivity = 6;
+                MaxScale = 5.0;
+                HoldDurationMs = 650;
+                ShowLocateRing = true;
+                SpotlightOnLocate = true;
+                CrosshairOnLocate = true;
+                ClickHighlight = false;
+                DoubleCtrlLocate = true;
+                LocateOnWake = true;
+            }
+            else if (string.Equals(presetName, "Presentation", StringComparison.OrdinalIgnoreCase))
+            {
+                Sensitivity = 5;
+                MaxScale = 4.5;
+                HoldDurationMs = 700;
+                ShowLocateRing = true;
+                SpotlightOnLocate = true;
+                CrosshairOnLocate = false;
+                ClickHighlight = true;
+                DoubleCtrlLocate = true;
+            }
+            else
+            {
+                Sensitivity = 5;
+                MaxScale = 4.0;
+                HoldDurationMs = 450;
+                ShowLocateRing = false;
+                SpotlightOnLocate = false;
+                CrosshairOnLocate = false;
+                ClickHighlight = false;
+            }
+
+            Normalize();
+        }
+
+        public string GetMatchingStylePreset()
+        {
+            double hold = GetEffectiveHoldDurationMs();
+
+            if (Sensitivity == 5 &&
+                Math.Abs(MaxScale - 4.0) < 0.01 &&
+                Math.Abs(hold - 450.0) < 1.0 &&
+                !ShowLocateRing &&
+                !SpotlightOnLocate &&
+                !CrosshairOnLocate &&
+                !ClickHighlight)
+            {
+                return "Mac";
+            }
+
+            if (Sensitivity == 6 &&
+                Math.Abs(MaxScale - 5.0) < 0.01 &&
+                Math.Abs(hold - 650.0) < 1.0 &&
+                ShowLocateRing &&
+                SpotlightOnLocate &&
+                CrosshairOnLocate &&
+                !ClickHighlight &&
+                DoubleCtrlLocate &&
+                LocateOnWake)
+            {
+                return "Ultra";
+            }
+
+            if (Sensitivity == 5 &&
+                Math.Abs(MaxScale - 4.5) < 0.01 &&
+                Math.Abs(hold - 700.0) < 1.0 &&
+                ShowLocateRing &&
+                SpotlightOnLocate &&
+                !CrosshairOnLocate &&
+                ClickHighlight &&
+                DoubleCtrlLocate)
+            {
+                return "Presentation";
+            }
+
+            return null;
         }
 
         public void ResetToDefaults()
@@ -457,6 +551,9 @@ namespace ShakeCursor
             copy.ThemeMode = ThemeMode;
             copy.SpotlightOnLocate = SpotlightOnLocate;
             copy.QuickHotkeys = QuickHotkeys;
+            copy.AllowFullscreenBrowsers = AllowFullscreenBrowsers;
+            copy.CrosshairOnLocate = CrosshairOnLocate;
+            copy.LocateOnWake = LocateOnWake;
             copy.ExcludedProcesses = new List<string>(ExcludedProcesses ?? new List<string>());
             copy.AutoExcludedWhitelist = new List<string>(AutoExcludedWhitelist ?? new List<string>());
             copy.AutoAddedProcesses = new List<string>(AutoAddedProcesses ?? new List<string>());
@@ -634,7 +731,10 @@ namespace ShakeCursor
                     "\"ShowTrayIcon\"",
                     "\"ThemeMode\"",
                     "\"SpotlightOnLocate\"",
-                    "\"QuickHotkeys\""
+                    "\"QuickHotkeys\"",
+                    "\"AllowFullscreenBrowsers\"",
+                    "\"CrosshairOnLocate\"",
+                    "\"LocateOnWake\""
                 };
 
                 bool hasRecognizedKey = false;

@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.5-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.5" />
+    <img src="https://img.shields.io/badge/Release-v1.8.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.0" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/build%20%26%20test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
-  <img src="https://img.shields.io/badge/Tests-53%20passing-22C55E?style=flat-square" alt="53 Tests Passing" />
+  <img src="https://img.shields.io/badge/Size-~233%20KB-18181C?style=flat-square" alt="Size ~233 KB" />
+  <img src="https://img.shields.io/badge/Tests-57%20passing-22C55E?style=flat-square" alt="57 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>Русский</strong>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.7.5</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.8.0</strong></a>
 </p>
 
 ---
@@ -39,11 +39,11 @@
   <table>
     <tr>
       <td align="center" valign="top">
-        <img src="assets/settings-dark-ru.png" alt="ShakeCursor v1.7 Настройки" width="440" /><br/>
-        <sub><b>Настройки</b> · Компактное окно с 3 вкладками, превью и «Прожектором»</sub>
+        <img src="assets/settings-dark-ru.png" alt="ShakeCursor v1.8 Настройки" width="440" /><br/>
+        <sub><b>Настройки</b> · Компактное окно с 3 вкладками, превью, линиями и «Прожектором»</sub>
       </td>
       <td align="center" valign="top">
-        <img src="assets/tray-menu-dark-ru.png" alt="ShakeCursor v1.7 Меню в трее" width="240" /><br/>
+        <img src="assets/tray-menu-dark-ru.png" alt="ShakeCursor v1.8 Меню в трее" width="240" /><br/>
         <sub><b>Меню в трее</b> · Статус, временная пауза и подсветка кликов</sub>
       </td>
     </tr>
@@ -60,9 +60,13 @@
   - стили Windows 11 (чёрный, инвертированный, цветной);
   - стандартную белую стрелку (чёткий вектор Windows 11).
 - **Режим «Прожектор» (Spotlight):** опциональное мягкое затемнение экрана со светлым кругом вокруг увеличенного курсора — особенно удобно на нескольких мониторах и по двойному `Ctrl`.
+- **Направляющие линии (Crosshair):** опциональные тонкие линии до краёв экрана — мгновенно выводят взгляд на курсор на больших и нескольких мониторах (прямой premultiplied DIB-рендер без шлейфов и оптимизация пропуска кадров в простое).
 - **Подсветка кликов ЛКМ / ПКМ:** отключаемый режим для презентаций и записи экрана — мягкие кольца в месте нажатия (для ПКМ — двойное кольцо контрастного цвета) через пассивный Raw Input, с автопаузой в играх.
+- **Умная автопауза в браузерах:** позволяет искать курсор поверх YouTube и видео на весь экран (Chrome, Edge, Firefox, Яндекс.Браузер, Opera, Brave, Vivaldi, Arc и др.), сохраняя автопаузу в играх, плеерах и эксклюзивном D3D-режиме.
+- **Пресеты стиля в 1 клик:** в меню **`Профиль ▾`** доступны готовые сценарии **«Как на Mac»**, **«Ультра-заметный (2+ монитора)»** и **«Презентация / запись экрана»** без сброса системных настроек и исключений.
+- **Подсветка после сна и смены экрана:** опциональный короткий импульс после выхода из сна, разблокировки ПК или подключения/переключения монитора.
 - **Выбор цвета кольца-маячка и кликов:** 5 пресетов — **Синий**, **Белый** (с тёмной подложкой для светлого фона), **Зелёный**, **Оранжевый** и **Системный** (акцент Windows 11).
-- **Живое превью в реальном времени:** изменение размера, чувствительности, длительности, цвета кольца или «Прожектора» сразу анимирует курсор в окне настроек.
+- **Живое превью в реальном времени:** изменение размера, чувствительности, длительности, цвета кольца, линий или «Прожектора» сразу анимирует курсор в окне настроек.
 - **Точная настройка времени удержания:** плавный ползунок **`0.15 с – 1.50 с`** (шаг `0.05 с`) с живым превью прямо в окне настроек.
 - **Поиск с клавиатуры и быстрые хоткеи:**
   - **Двойной `Ctrl`** *(опционально)* через пассивный Raw Input — игнорирует `Ctrl+C`/`Ctrl+V` и удержание клавиши.
@@ -74,14 +78,15 @@
 
 ## Почему ShakeCursor?
 
-| Возможность | ShakeCursor | Встроенный круг по Ctrl | Тяжёлые комбайны |
+| Возможность | ShakeCursor | Windows PowerToys | Встроенный круг по Ctrl |
 | :--- | :---: | :---: | :---: |
-| Увеличение при встряхивании (как на macOS) | **Да** | Нет | Иногда |
-| Анимация `.ani` и кастомных курсоров | **Автоматически** | Нет | Редко |
-| Без глобальных хуков `WH_MOUSE_LL` | **Да** | Да | Часто с хуками |
-| Автоопределение игр и безопасность | **Да** | Нет | Нет |
-| Подсветка кликов ЛКМ / ПКМ | **Встроено** | Нет | Отдельный софт |
-| Размер файла | **~217 КБ** | Встроено | 20–100+ МБ |
+| Увеличение при встряхивании (как на macOS) | **Да** | Нет | Нет |
+| Анимация `.ani` и кастомных курсоров | **Автоматически** | Нет | Нет |
+| «Прожектор» и направляющие линии | **Оба встроены** | Разные утилиты | Нет |
+| Подсветка кликов ЛКМ / ПКМ | **Встроено** | Отдельная утилита | Нет |
+| Без глобальных хуков `WH_MOUSE_LL` | **Да** | Использует хуки | Да |
+| Автоопределение игр и видео в браузере | **Да** | Базовый список | Нет |
+| Размер файла | **~233 КБ** | ~300+ МБ | Встроено |
 
 > [!NOTE]
 > **Безопасность в играх и для античитов:** ShakeCursor не ставит хуки `WH_MOUSE_LL` / `WH_KEYBOARD_LL`. Используется только пассивный Raw Input (`RIDEV_INPUTSINK`), автопауза в полноэкранных/borderless-окнах и при скрытом курсоре, а также автоопределение игр (Steam со всеми библиотеками, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames + резерв через `WTSEnumerateProcesses`). Удалённые вручную игры попадают в белый список и повторно не добавляются.
@@ -104,7 +109,7 @@
 # Собрать dist\ShakeCursor.exe и dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Собрать и прогнать все 53 модульных тестов
+# Собрать и прогнать все 57 модульных тестов
 .\build.ps1 -Test
 ```
 
@@ -129,8 +134,8 @@
 ```text
 src/         Исходники на C# 5 (Raw Input, DIBSection-оверлей, .ani-парсер, Fluent UI)
 installer/   Графический установщик и деинсталлятор со встроенным ShakeCursor.exe
-tests/       45 модульных тестов (жест встряхивания, анимация, .ani, настройки, структуры)
-assets/      Баннер репозитория и скриншоты интерфейса v1.6
+tests/       57 модульных тестов (жест, анимация, .ani, браузеры, пресеты, DIB-рендер)
+assets/      Баннер, демо-GIF и скриншоты интерфейса v1.8
 build.ps1    Скрипт сборки и тестов на встроенном .NET Framework 4.8 csc.exe
 ```
 

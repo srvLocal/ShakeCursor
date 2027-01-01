@@ -22,6 +22,18 @@ namespace ShakeCursor
         private bool _isVisible;
         private bool _disposed;
 
+        // Dirty-frame skip cache (avoids GDI+ redraw & ULW upload when only position changes)
+        private bool _hasRenderedContent;
+        private double _lastActualHeight;
+        private CursorFrame _lastFrameRef;
+        private bool _lastDrawRing;
+        private double _lastPulseProgress;
+        private int _lastRingColorArgb;
+        private int _lastPadLeft;
+        private int _lastPadTop;
+        private int _lastDstX;
+        private int _lastDstY;
+
         public bool IsOverlayVisible
         {
             get { return _isVisible; }
@@ -195,8 +207,42 @@ namespace ShakeCursor
                 allocHeight = targetHeight;
             }
 
+            bool prevSurfaceValid = (_dibBitmap != null && _cachedWidth == allocWidth && _cachedHeight == allocHeight);
             if (!EnsureSurface(allocWidth, allocHeight))
             {
+                return;
+            }
+
+            int dstX = cursorX - padLeft;
+            int dstY = cursorY - padTop;
+            int ringArgb = ringAccentColor.ToArgb();
+
+            bool sameContent =
+                prevSurfaceValid &&
+                _hasRenderedContent &&
+                Math.Abs(actualHeight - _lastActualHeight) < 0.05 &&
+                ReferenceEquals(activeFrame, _lastFrameRef) &&
+                drawRing == _lastDrawRing &&
+                (!drawRing || Math.Abs(pulseProgress - _lastPulseProgress) < 0.002) &&
+                ringArgb == _lastRingColorArgb &&
+                padLeft == _lastPadLeft &&
+                padTop == _lastPadTop;
+
+            if (sameContent && _isVisible)
+            {
+                if (dstX != _lastDstX || dstY != _lastDstY)
+                {
+                    NativeMethods.SetWindowPos(
+                        Handle,
+                        IntPtr.Zero,
+                        dstX,
+                        dstY,
+                        0,
+                        0,
+                        NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+                    _lastDstX = dstX;
+                    _lastDstY = dstY;
+                }
                 return;
             }
 
@@ -227,7 +273,7 @@ namespace ShakeCursor
                     return;
                 }
 
-                NativeMethods.POINT dstPoint = new NativeMethods.POINT(cursorX - padLeft, cursorY - padTop);
+                NativeMethods.POINT dstPoint = new NativeMethods.POINT(dstX, dstY);
                 NativeMethods.SIZE size = new NativeMethods.SIZE(_cachedWidth, _cachedHeight);
                 NativeMethods.POINT srcPoint = new NativeMethods.POINT(0, 0);
 
@@ -247,6 +293,17 @@ namespace ShakeCursor
                     0,
                     ref blend,
                     NativeMethods.ULW_ALPHA);
+
+                _hasRenderedContent = true;
+                _lastActualHeight = actualHeight;
+                _lastFrameRef = activeFrame;
+                _lastDrawRing = drawRing;
+                _lastPulseProgress = pulseProgress;
+                _lastRingColorArgb = ringArgb;
+                _lastPadLeft = padLeft;
+                _lastPadTop = padTop;
+                _lastDstX = dstX;
+                _lastDstY = dstY;
             }
             finally
             {
@@ -281,6 +338,7 @@ namespace ShakeCursor
 
             NativeMethods.ShowWindow(Handle, NativeMethods.SW_HIDE);
             _isVisible = false;
+            _hasRenderedContent = false;
         }
 
         public void ResetCache()
@@ -318,6 +376,8 @@ namespace ShakeCursor
             _dibBits = IntPtr.Zero;
             _cachedWidth = 0;
             _cachedHeight = 0;
+            _hasRenderedContent = false;
+            _lastFrameRef = null;
         }
 
         public void Dispose()

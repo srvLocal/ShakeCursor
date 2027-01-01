@@ -256,6 +256,64 @@ namespace ShakeCursor
             return t * t * (3.0 - 2.0 * t);
         }
 
+        public static double ComputeCrosshairTipFactor(double distFromCenter, double gapRadius, double fadeLength)
+        {
+            if (distFromCenter <= gapRadius)
+            {
+                return 0.0;
+            }
+            if (fadeLength <= 0.0 || distFromCenter >= gapRadius + fadeLength)
+            {
+                return 1.0;
+            }
+
+            double t = (distFromCenter - gapRadius) / fadeLength;
+            return t * t * (3.0 - 2.0 * t);
+        }
+
+        public static int MakePremulBgra(int a, int r, int g, int b)
+        {
+            if (a <= 0) return 0;
+            if (a > 255) a = 255;
+            if (r < 0) r = 0; else if (r > 255) r = 255;
+            if (g < 0) g = 0; else if (g > 255) g = 255;
+            if (b < 0) b = 0; else if (b > 255) b = 255;
+
+            int pr = (r * a + 127) / 255;
+            int pg = (g * a + 127) / 255;
+            int pb = (b * a + 127) / 255;
+            return (a << 24) | (pr << 16) | (pg << 8) | pb;
+        }
+
+        public static int CompositePremulBgra(int src, int dst)
+        {
+            int sa = (src >> 24) & 0xFF;
+            if (sa == 0) return dst;
+            if (sa == 255 || dst == 0) return src;
+
+            int sr = (src >> 16) & 0xFF;
+            int sg = (src >> 8) & 0xFF;
+            int sb = src & 0xFF;
+
+            int da = (dst >> 24) & 0xFF;
+            int dr = (dst >> 16) & 0xFF;
+            int dg = (dst >> 8) & 0xFF;
+            int db = dst & 0xFF;
+
+            int inv = 255 - sa;
+            int oa = sa + (da * inv + 127) / 255;
+            if (oa > 255) oa = 255;
+
+            int or = sr + (dr * inv + 127) / 255;
+            int og = sg + (dg * inv + 127) / 255;
+            int ob = sb + (db * inv + 127) / 255;
+            if (or > oa) or = oa;
+            if (og > oa) og = oa;
+            if (ob > oa) ob = oa;
+
+            return (oa << 24) | (or << 16) | (og << 8) | ob;
+        }
+
         private static double EaseOutCubic(double t)
         {
             double inv = 1.0 - t;

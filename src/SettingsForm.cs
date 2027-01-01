@@ -36,14 +36,17 @@ namespace ShakeCursor
 
         private ToggleSwitch _tglAutoStart;
         private ToggleSwitch _tglPauseFullscreen;
+        private ToggleSwitch _tglAllowFullscreenBrowsers;
         private ToggleSwitch _tglAutoDetectGames;
         private ToggleSwitch _tglDoubleCtrl;
         private ToggleSwitch _tglTeleport;
         private ToggleSwitch _tglQuickHotkeys;
         private ToggleSwitch _tglLocateRing;
         private ToggleSwitch _tglSpotlight;
+        private ToggleSwitch _tglCrosshair;
         private ToggleSwitch _tglClickHighlight;
         private ToggleSwitch _tglShowTrayIcon;
+        private ToggleSwitch _tglLocateOnWake;
 
         private CursorPreviewBanner _cursorBanner;
 
@@ -81,6 +84,7 @@ namespace ShakeCursor
         public event Action<string> LanguageSwitchRequested;
         public event Action<string> ThemeSwitchRequested;
         public event Action ResetRequested;
+        public event Action<string> StylePresetRequested;
         public event Action<AppSettings> ImportRequested;
         public event Action ExitRequested;
 
@@ -324,7 +328,7 @@ namespace ShakeCursor
             Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
             BackColor = _theme.WindowBg;
             ForeColor = _theme.TextPrimary;
-            ClientSize = new Size(600, 682);
+            ClientSize = new Size(600, 698);
 
             int pad = 20;
             int cardW = ClientSize.Width - pad * 2;
@@ -422,7 +426,7 @@ namespace ShakeCursor
             Controls.Add(_tabBar);
             y += _tabBar.Height + 14;
 
-            const int tabH = 472;
+            const int tabH = 488;
             const int rowH = 46;
 
             // --- Tab 0: General (System + Hotkeys + Quick Reference) ---
@@ -433,10 +437,10 @@ namespace ShakeCursor
 
             RoundedCardPanel cardSystem = new RoundedCardPanel(_theme);
             cardSystem.Location = new Point(0, 0);
-            cardSystem.Size = new Size(cardW, 132);
-            AddCardHeader(cardSystem, Localizer.T("card.system"), 18, 11);
+            cardSystem.Size = new Size(cardW, 174);
+            AddCardHeader(cardSystem, Localizer.T("card.system"), 18, 10);
 
-            int sy = 30;
+            int sy = 28;
             _tglAutoStart = AddToggleRow(
                 cardSystem,
                 SettingIconKind.Autostart,
@@ -452,15 +456,24 @@ namespace ShakeCursor
                 Localizer.T("general.tray_icon.title"),
                 Localizer.T("general.tray_icon.sub"),
                 sy,
+                true);
+            sy += rowH;
+
+            _tglLocateOnWake = AddToggleRow(
+                cardSystem,
+                SettingIconKind.Wake,
+                Localizer.T("general.locate_wake.title"),
+                Localizer.T("general.locate_wake.sub"),
+                sy,
                 false);
             _tabGeneral.Controls.Add(cardSystem);
 
             RoundedCardPanel cardHotkeys = new RoundedCardPanel(_theme);
-            cardHotkeys.Location = new Point(0, 144);
-            cardHotkeys.Size = new Size(cardW, 178);
-            AddCardHeader(cardHotkeys, Localizer.T("card.hotkeys"), 18, 11);
+            cardHotkeys.Location = new Point(0, 184);
+            cardHotkeys.Size = new Size(cardW, 174);
+            AddCardHeader(cardHotkeys, Localizer.T("card.hotkeys"), 18, 10);
 
-            int hy = 30;
+            int hy = 28;
             _tglDoubleCtrl = AddToggleRow(
                 cardHotkeys,
                 SettingIconKind.Keyboard,
@@ -489,17 +502,17 @@ namespace ShakeCursor
             _tabGeneral.Controls.Add(cardHotkeys);
 
             RoundedCardPanel cardShortcuts = new RoundedCardPanel(_theme);
-            cardShortcuts.Location = new Point(0, 334);
-            cardShortcuts.Size = new Size(cardW, 138);
-            AddCardHeader(cardShortcuts, Localizer.T("card.shortcuts"), 18, 11);
+            cardShortcuts.Location = new Point(0, 368);
+            cardShortcuts.Size = new Size(cardW, 120);
+            AddCardHeader(cardShortcuts, Localizer.T("card.shortcuts"), 18, 10);
 
-            int qy = 32;
+            int qy = 28;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.shake.key"), Localizer.T("shortcut.shake.desc"), qy, cardW);
-            qy += 25;
+            qy += 22;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.doublectrl.key"), Localizer.T("shortcut.doublectrl.desc"), qy, cardW);
-            qy += 25;
+            qy += 22;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.teleport.key"), Localizer.T("shortcut.teleport.desc"), qy, cardW);
-            qy += 25;
+            qy += 22;
             AddShortcutHintRow(cardShortcuts, Localizer.T("shortcut.quick.key"), Localizer.T("shortcut.quick.desc"), qy, cardW);
             _tabGeneral.Controls.Add(cardShortcuts);
 
@@ -514,16 +527,16 @@ namespace ShakeCursor
 
             RoundedCardPanel cardAppearance = new RoundedCardPanel(_theme);
             cardAppearance.Location = new Point(0, 0);
-            cardAppearance.Size = new Size(cardW, 280);
+            cardAppearance.Size = new Size(cardW, 256);
 
-            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 18, 12);
+            AddCardHeader(cardAppearance, Localizer.T("card.appearance"), 18, 11);
 
             _cursorBanner = new CursorPreviewBanner(_theme);
-            _cursorBanner.Location = new Point(18, 34);
-            _cursorBanner.Size = new Size(cardW - 36, 72);
+            _cursorBanner.Location = new Point(18, 32);
+            _cursorBanner.Size = new Size(cardW - 36, 68);
             cardAppearance.Controls.Add(_cursorBanner);
 
-            int row1Y = 120;
+            int row1Y = 114;
             Label lblSens = new Label();
             lblSens.Text = Localizer.T("slider.sensitivity");
             lblSens.ForeColor = _theme.TextPrimary;
@@ -545,7 +558,7 @@ namespace ShakeCursor
             _lblSensBadge.Size = new Size(cardW - 450, 18);
             _lblSensBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row2Y = 156;
+            int row2Y = 148;
             Label lblScale = new Label();
             lblScale.Text = Localizer.T("slider.maxscale");
             lblScale.ForeColor = _theme.TextPrimary;
@@ -567,7 +580,7 @@ namespace ShakeCursor
             _lblScaleBadge.Size = new Size(cardW - 450, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row3Y = 192;
+            int row3Y = 182;
             Label lblHold = new Label();
             lblHold.Text = Localizer.T("slider.hold");
             lblHold.ForeColor = _theme.TextPrimary;
@@ -589,7 +602,7 @@ namespace ShakeCursor
             _lblHoldBadge.Size = new Size(cardW - 450, 18);
             _lblHoldBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row4Y = 234;
+            int row4Y = 218;
             Label lblRingColor = new Label();
             lblRingColor.Text = Localizer.T("slider.ring_color");
             lblRingColor.ForeColor = _theme.TextPrimary;
@@ -624,11 +637,11 @@ namespace ShakeCursor
             _tabAppearance.Controls.Add(cardAppearance);
 
             RoundedCardPanel cardEffects = new RoundedCardPanel(_theme);
-            cardEffects.Location = new Point(0, 294);
-            cardEffects.Size = new Size(cardW, 178);
-            AddCardHeader(cardEffects, Localizer.T("card.effects"), 18, 11);
+            cardEffects.Location = new Point(0, 268);
+            cardEffects.Size = new Size(cardW, 220);
+            AddCardHeader(cardEffects, Localizer.T("card.effects"), 18, 10);
 
-            int ey = 30;
+            int ey = 28;
             _tglLocateRing = AddToggleRow(
                 cardEffects,
                 SettingIconKind.PulseRing,
@@ -647,6 +660,16 @@ namespace ShakeCursor
                 ey,
                 true);
             _tglSpotlight.CheckedChanged += OnSpotlightToggled;
+            ey += rowH;
+
+            _tglCrosshair = AddToggleRow(
+                cardEffects,
+                SettingIconKind.Crosshair,
+                Localizer.T("general.crosshair.title"),
+                Localizer.T("general.crosshair.sub"),
+                ey,
+                true);
+            _tglCrosshair.CheckedChanged += OnCrosshairToggled;
             ey += rowH;
 
             _tglClickHighlight = AddToggleRow(
@@ -669,15 +692,24 @@ namespace ShakeCursor
 
             RoundedCardPanel cardProtection = new RoundedCardPanel(_theme);
             cardProtection.Location = new Point(0, 0);
-            cardProtection.Size = new Size(cardW, 132);
-            AddCardHeader(cardProtection, Localizer.T("card.game_protection"), 18, 11);
+            cardProtection.Size = new Size(cardW, 174);
+            AddCardHeader(cardProtection, Localizer.T("card.game_protection"), 18, 10);
 
-            int py = 30;
+            int py = 28;
             _tglPauseFullscreen = AddToggleRow(
                 cardProtection,
                 SettingIconKind.Fullscreen,
                 Localizer.T("general.fullscreen.title"),
                 Localizer.T("general.fullscreen.sub"),
+                py,
+                true);
+            py += rowH;
+
+            _tglAllowFullscreenBrowsers = AddToggleRow(
+                cardProtection,
+                SettingIconKind.Browser,
+                Localizer.T("general.fullscreen_browsers.title"),
+                Localizer.T("general.fullscreen_browsers.sub"),
                 py,
                 true);
             py += rowH;
@@ -692,8 +724,8 @@ namespace ShakeCursor
             _tabGames.Controls.Add(cardProtection);
 
             RoundedCardPanel cardExcl = new RoundedCardPanel(_theme);
-            cardExcl.Location = new Point(0, 144);
-            cardExcl.Size = new Size(cardW, 328);
+            cardExcl.Location = new Point(0, 186);
+            cardExcl.Size = new Size(cardW, 302);
 
             AddCardHeader(cardExcl, Localizer.T("card.exclusions"), 18, 12);
 
@@ -701,11 +733,11 @@ namespace ShakeCursor
             _exclusionsList.EmptyText = Localizer.T("excl.empty");
             _exclusionsList.AutoBadgeText = Localizer.T("excl.auto_badge");
             _exclusionsList.Location = new Point(18, 34);
-            _exclusionsList.Size = new Size(cardW - 36, 234);
+            _exclusionsList.Size = new Size(cardW - 36, 208);
             _exclusionsList.RemoveRequested += OnRemoveExclusionByName;
             cardExcl.Controls.Add(_exclusionsList);
 
-            int btnY = 280;
+            int btnY = 254;
             int innerW = cardW - 36;
             int bGap = 10;
             int btnW = (innerW - bGap * 2) / 3;
@@ -866,7 +898,7 @@ namespace ShakeCursor
             Panel keyCap = new Panel();
             keyCap.BackColor = _theme.CardBg;
             keyCap.Location = new Point(18, y);
-            keyCap.Size = new Size(146, 21);
+            keyCap.Size = new Size(146, 19);
             keyCap.Paint += delegate(object sender, PaintEventArgs pe)
             {
                 Graphics g = pe.Graphics;
@@ -901,7 +933,7 @@ namespace ShakeCursor
             desc.ForeColor = _theme.TextSecondary;
             desc.BackColor = _theme.CardBg;
             desc.Location = new Point(176, y);
-            desc.Size = new Size(cardW - 194, 21);
+            desc.Size = new Size(cardW - 194, 19);
             desc.TextAlign = ContentAlignment.MiddleLeft;
             card.Controls.Add(desc);
         }
@@ -932,14 +964,17 @@ namespace ShakeCursor
 
                 _tglAutoStart.SetCheckedSilently(_settings.AutoStart);
                 _tglPauseFullscreen.SetCheckedSilently(_settings.PauseInFullscreen);
+                _tglAllowFullscreenBrowsers.SetCheckedSilently(_settings.AllowFullscreenBrowsers);
                 _tglAutoDetectGames.SetCheckedSilently(_settings.AutoDetectGames);
                 _tglDoubleCtrl.SetCheckedSilently(_settings.DoubleCtrlLocate);
                 _tglTeleport.SetCheckedSilently(_settings.MonitorTeleportHotkey);
                 _tglQuickHotkeys.SetCheckedSilently(_settings.QuickHotkeys);
                 _tglLocateRing.SetCheckedSilently(_settings.ShowLocateRing);
                 _tglSpotlight.SetCheckedSilently(_settings.SpotlightOnLocate);
+                _tglCrosshair.SetCheckedSilently(_settings.CrosshairOnLocate);
                 _tglClickHighlight.SetCheckedSilently(_settings.ClickHighlight);
                 _tglShowTrayIcon.SetCheckedSilently(_settings.ShowTrayIcon);
+                _tglLocateOnWake.SetCheckedSilently(_settings.LocateOnWake);
                 int holdTick = (int)Math.Round(_settings.GetEffectiveHoldDurationMs() / 50.0);
                 if (holdTick < _sliderHoldDuration.Minimum) holdTick = _sliderHoldDuration.Minimum;
                 if (holdTick > _sliderHoldDuration.Maximum) holdTick = _sliderHoldDuration.Maximum;
@@ -963,7 +998,8 @@ namespace ShakeCursor
                     _settings.GetEffectiveHoldDurationMs(),
                     _settings.ShowLocateRing,
                     ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme),
-                    _settings.SpotlightOnLocate);
+                    _settings.SpotlightOnLocate,
+                    _settings.CrosshairOnLocate);
 
                 RefreshExclusionsList();
             }
@@ -1044,6 +1080,14 @@ namespace ShakeCursor
             }
         }
 
+        private void OnCrosshairToggled(object sender, EventArgs e)
+        {
+            if (!_loading)
+            {
+                _cursorBanner.OnCrosshairPreview(_tglCrosshair.Checked);
+            }
+        }
+
         private void UpdateRingColorBadge(string preset)
         {
             string norm = AppSettings.NormalizeRingColorPreset(preset);
@@ -1076,6 +1120,46 @@ namespace ShakeCursor
             _profileMenu.Font = new Font("Segoe UI", 9.0F, FontStyle.Regular);
 
             Padding itemPad = new Padding(16, 6, 14, 6);
+
+            ToolStripMenuItem miPresets = new ToolStripMenuItem(Localizer.T("profile.presets"));
+            miPresets.Tag = TrayMenuIconKind.Preset;
+            miPresets.Padding = itemPad;
+
+            ToolStripMenuItem miPresetMac = new ToolStripMenuItem(Localizer.T("preset.mac"));
+            miPresetMac.Padding = itemPad;
+            miPresetMac.Click += delegate { ApplyStylePresetFromMenu("Mac"); };
+
+            ToolStripMenuItem miPresetUltra = new ToolStripMenuItem(Localizer.T("preset.ultra"));
+            miPresetUltra.Padding = itemPad;
+            miPresetUltra.Click += delegate { ApplyStylePresetFromMenu("Ultra"); };
+
+            ToolStripMenuItem miPresetPresentation = new ToolStripMenuItem(Localizer.T("preset.presentation"));
+            miPresetPresentation.Padding = itemPad;
+            miPresetPresentation.Click += delegate { ApplyStylePresetFromMenu("Presentation"); };
+
+            miPresets.DropDownItems.Add(miPresetMac);
+            miPresets.DropDownItems.Add(miPresetUltra);
+            miPresets.DropDownItems.Add(miPresetPresentation);
+
+            ToolStripDropDownMenu presetsDropDown = miPresets.DropDown as ToolStripDropDownMenu;
+            if (presetsDropDown != null)
+            {
+                presetsDropDown.ShowImageMargin = false;
+                presetsDropDown.ShowCheckMargin = false;
+                presetsDropDown.Padding = new Padding(0, 5, 0, 5);
+                presetsDropDown.MinimumSize = new Size(224, 0);
+                presetsDropDown.Font = _profileMenu.Font;
+                presetsDropDown.Opening += delegate
+                {
+                    if (_profileMenuRenderer != null)
+                    {
+                        _profileMenuRenderer.NativeRoundedCorners = ThemePalette.ApplyMenuChrome(presetsDropDown.Handle, _theme.IsDark, _theme.MenuBorder);
+                    }
+                };
+            }
+
+            ToolStripSeparator sepPresets = new ToolStripSeparator();
+            sepPresets.Margin = new Padding(0, 4, 0, 4);
 
             ToolStripMenuItem miExport = new ToolStripMenuItem(Localizer.T("profile.export"));
             miExport.Tag = TrayMenuIconKind.Export;
@@ -1110,6 +1194,8 @@ namespace ShakeCursor
                 }
             };
 
+            _profileMenu.Items.Add(miPresets);
+            _profileMenu.Items.Add(sepPresets);
             _profileMenu.Items.Add(miExport);
             _profileMenu.Items.Add(miImport);
             _profileMenu.Items.Add(sep);
@@ -1119,8 +1205,25 @@ namespace ShakeCursor
 
             _profileMenu.Opening += delegate
             {
+                string match = _settings.GetMatchingStylePreset();
+                miPresetMac.Checked = string.Equals(match, "Mac", StringComparison.OrdinalIgnoreCase);
+                miPresetUltra.Checked = string.Equals(match, "Ultra", StringComparison.OrdinalIgnoreCase);
+                miPresetPresentation.Checked = string.Equals(match, "Presentation", StringComparison.OrdinalIgnoreCase);
                 _profileMenuRenderer.NativeRoundedCorners = ThemePalette.ApplyMenuChrome(_profileMenu.Handle, _theme.IsDark, _theme.MenuBorder);
             };
+        }
+
+        private void ApplyStylePresetFromMenu(string presetKey)
+        {
+            Action<string> handler = StylePresetRequested;
+            if (handler != null)
+            {
+                handler(presetKey);
+            }
+            if (_cursorBanner != null && !_cursorBanner.IsDisposed)
+            {
+                _cursorBanner.PlayFullDemo();
+            }
         }
 
         private void PositionFooterLinks()
@@ -1221,14 +1324,17 @@ namespace ShakeCursor
 
             _settings.AutoStart = _tglAutoStart.Checked;
             _settings.PauseInFullscreen = _tglPauseFullscreen.Checked;
+            _settings.AllowFullscreenBrowsers = _tglAllowFullscreenBrowsers.Checked;
             _settings.AutoDetectGames = _tglAutoDetectGames.Checked;
             _settings.DoubleCtrlLocate = _tglDoubleCtrl.Checked;
             _settings.MonitorTeleportHotkey = _tglTeleport.Checked;
             _settings.QuickHotkeys = _tglQuickHotkeys.Checked;
             _settings.ShowLocateRing = _tglLocateRing.Checked;
             _settings.SpotlightOnLocate = _tglSpotlight.Checked;
+            _settings.CrosshairOnLocate = _tglCrosshair.Checked;
             _settings.ClickHighlight = _tglClickHighlight.Checked;
             _settings.ShowTrayIcon = _tglShowTrayIcon.Checked;
+            _settings.LocateOnWake = _tglLocateOnWake.Checked;
             _settings.HoldDurationMs = _sliderHoldDuration.Value * 50;
             _settings.RingColorPreset = AppSettings.NormalizeRingColorPreset(_ringColorPicker.SelectedKey);
             _settings.Sensitivity = _sliderSensitivity.Value;

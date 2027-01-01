@@ -53,6 +53,7 @@ namespace ShakeCursor
 
         private readonly System.Windows.Forms.Timer _pauseResumeTimer;
         private readonly System.Windows.Forms.Timer _startupUpdateTimer;
+        private readonly System.Windows.Forms.Timer _wakeLocateTimer;
         private DateTime? _timedPauseUntilUtc;
         private string _availableUpdateVersion;
         private string _availableUpdateUrl;
@@ -281,6 +282,10 @@ namespace ShakeCursor
             _startupUpdateTimer.Tick += OnStartupUpdateTick;
             _startupUpdateTimer.Start();
 
+            _wakeLocateTimer = new System.Windows.Forms.Timer();
+            _wakeLocateTimer.Interval = 600;
+            _wakeLocateTimer.Tick += OnWakeLocateTick;
+
             _notifyIcon = new NotifyIcon();
             _notifyIcon.ContextMenuStrip = _trayMenu;
             _notifyIcon.DoubleClick += delegate { ShowSettingsWindow(); };
@@ -310,6 +315,10 @@ namespace ShakeCursor
                 StopAnimationImmediately();
                 _clickRipple.Cancel();
                 _cursorHider.ForceRestore();
+                if (e.Mode == PowerModes.Resume)
+                {
+                    ScheduleWakeLocate();
+                }
             });
         }
 
@@ -320,6 +329,10 @@ namespace ShakeCursor
                 StopAnimationImmediately();
                 _clickRipple.Cancel();
                 _cursorHider.ForceRestore();
+                if (e.Reason == SessionSwitchReason.SessionUnlock)
+                {
+                    ScheduleWakeLocate();
+                }
             });
         }
 
@@ -331,7 +344,45 @@ namespace ShakeCursor
                 _spotlight.ResetCache();
                 _overlay.ResetCache();
                 _cursorHider.ForceRestore();
+                ScheduleWakeLocate();
             });
+        }
+
+        private void ScheduleWakeLocate()
+        {
+            if (_disposed || !_settings.Enabled || !_settings.LocateOnWake)
+            {
+                return;
+            }
+
+            _wakeLocateTimer.Stop();
+            _wakeLocateTimer.Start();
+        }
+
+        private void OnWakeLocateTick(object sender, EventArgs e)
+        {
+            _wakeLocateTimer.Stop();
+            if (_disposed || !_settings.Enabled || !_settings.LocateOnWake || _animation.IsActive)
+            {
+                return;
+            }
+
+            string autoDetectedGame;
+            if (GameGuard.ShouldSuppress(_settings, _ownProcessId, true, out autoDetectedGame))
+            {
+                if (autoDetectedGame != null)
+                {
+                    RecordAutoExcludedGame(autoDetectedGame);
+                }
+                return;
+            }
+
+            NativeMethods.POINT pt;
+            if (NativeMethods.GetCursorPos(out pt))
+            {
+                double dpiScale = NativeMethods.GetDpiScaleAtPoint(pt.X, pt.Y);
+                StartOverlayAnimation(pt.X, pt.Y, dpiScale, _inputMonitor.NowMs, _settings.MaxScale, 250);
+            }
         }
 
         private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
@@ -414,6 +465,7 @@ namespace ShakeCursor
             _settingsForm.LanguageSwitchRequested -= OnLanguageSwitchRequested;
             _settingsForm.ThemeSwitchRequested -= OnThemeSwitchRequested;
             _settingsForm.ResetRequested -= OnResetRequested;
+            _settingsForm.StylePresetRequested -= OnStylePresetRequested;
             _settingsForm.ImportRequested -= OnImportRequested;
             _settingsForm.ExitRequested -= ExitApplication;
 
@@ -668,14 +720,18 @@ namespace ShakeCursor
                 initialScale = 1.05;
             }
 
-            if (_settings.SpotlightOnLocate)
+            Color ringColor = ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme);
+            if (_settings.SpotlightOnLocate || _settings.CrosshairOnLocate)
             {
                 _spotlight.RenderFrame(
                     cursorX,
                     cursorY,
                     _smoothedDpiScale,
                     AnimationStateMachine.ComputeSpotlightOpacity(initialScale, _settings.MaxScale),
-                    initialScale);
+                    initialScale,
+                    _settings.SpotlightOnLocate,
+                    _settings.CrosshairOnLocate,
+                    ringColor);
             }
 
             _overlay.RenderFrame(
@@ -689,7 +745,7 @@ namespace ShakeCursor
                 0,
                 _settings.ShowLocateRing,
                 _animation.PulseProgress,
-                ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
+                ringColor);
             _overlay.ShowNoActivate();
             _cursorHider.Hide();
 
@@ -833,14 +889,18 @@ namespace ShakeCursor
                 }
 
                 bool raiseOverlay = false;
-                if (_settings.SpotlightOnLocate)
+                Color ringColor = ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme);
+                if (_settings.SpotlightOnLocate || _settings.CrosshairOnLocate)
                 {
                     raiseOverlay = _spotlight.RenderFrame(
                         pt.X,
                         pt.Y,
                         _smoothedDpiScale,
                         AnimationStateMachine.ComputeSpotlightOpacity(scale, _settings.MaxScale),
-                        scale);
+                        scale,
+                        _settings.SpotlightOnLocate,
+                        _settings.CrosshairOnLocate,
+                        ringColor);
                 }
                 else if (_spotlight.IsSpotlightVisible)
                 {
@@ -858,7 +918,7 @@ namespace ShakeCursor
                     nowMs - _animStartMs,
                     _settings.ShowLocateRing,
                     _animation.PulseProgress,
-                    ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme));
+                    ringColor);
 
                 if (raiseOverlay)
                 {
@@ -1195,6 +1255,7 @@ namespace ShakeCursor
             _settingsForm.LanguageSwitchRequested += OnLanguageSwitchRequested;
             _settingsForm.ThemeSwitchRequested += OnThemeSwitchRequested;
             _settingsForm.ResetRequested += OnResetRequested;
+            _settingsForm.StylePresetRequested += OnStylePresetRequested;
             _settingsForm.ImportRequested += OnImportRequested;
             _settingsForm.ExitRequested += ExitApplication;
         }
@@ -1206,6 +1267,14 @@ namespace ShakeCursor
             _timedPauseUntilUtc = null;
             _pauseResumeTimer.Stop();
             _settings.ResetToDefaults();
+            ApplyFullSettingsState(prevLang, prevDark);
+        }
+
+        private void OnStylePresetRequested(string presetKey)
+        {
+            string prevLang = Localizer.ActiveLanguage;
+            bool prevDark = _theme.IsDark;
+            _settings.ApplyStylePreset(presetKey);
             ApplyFullSettingsState(prevLang, prevDark);
         }
 
@@ -1240,6 +1309,9 @@ namespace ShakeCursor
             _settings.ThemeMode = imported.ThemeMode;
             _settings.SpotlightOnLocate = imported.SpotlightOnLocate;
             _settings.QuickHotkeys = imported.QuickHotkeys;
+            _settings.AllowFullscreenBrowsers = imported.AllowFullscreenBrowsers;
+            _settings.CrosshairOnLocate = imported.CrosshairOnLocate;
+            _settings.LocateOnWake = imported.LocateOnWake;
             _settings.ExcludedProcesses = new List<string>(imported.ExcludedProcesses ?? new List<string>());
             _settings.AutoExcludedWhitelist = new List<string>(imported.AutoExcludedWhitelist ?? new List<string>());
             _settings.AutoAddedProcesses = new List<string>(imported.AutoAddedProcesses ?? new List<string>());
@@ -1263,7 +1335,7 @@ namespace ShakeCursor
             {
                 _clickRipple.Cancel();
             }
-            if (!_settings.SpotlightOnLocate && _spotlight.IsSpotlightVisible)
+            if (!_settings.SpotlightOnLocate && !_settings.CrosshairOnLocate && _spotlight.IsSpotlightVisible)
             {
                 _spotlight.HideSpotlight();
             }
@@ -1341,7 +1413,7 @@ namespace ShakeCursor
             }
             _inputMonitor.SetTeleportHotkeys(updated.MonitorTeleportHotkey);
             _inputMonitor.SetQuickHotkeys(updated.QuickHotkeys);
-            if (!updated.SpotlightOnLocate && _spotlight.IsSpotlightVisible)
+            if (!updated.SpotlightOnLocate && !updated.CrosshairOnLocate && _spotlight.IsSpotlightVisible)
             {
                 _spotlight.HideSpotlight();
             }
@@ -1422,6 +1494,8 @@ namespace ShakeCursor
             _pauseResumeTimer.Dispose();
             _startupUpdateTimer.Stop();
             _startupUpdateTimer.Dispose();
+            _wakeLocateTimer.Stop();
+            _wakeLocateTimer.Dispose();
             _trayMenu.Dispose();
             _activeIcon.Dispose();
             _pausedIcon.Dispose();

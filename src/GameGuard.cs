@@ -23,6 +23,61 @@ namespace ShakeCursor
             "shellexperiencehost.exe"
         };
 
+        private static readonly HashSet<string> KnownBrowserProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "chrome.exe",
+            "msedge.exe",
+            "firefox.exe",
+            "browser.exe",
+            "opera.exe",
+            "opera_gx.exe",
+            "brave.exe",
+            "vivaldi.exe",
+            "arc.exe",
+            "zen.exe",
+            "librewolf.exe",
+            "waterfox.exe",
+            "floorp.exe",
+            "thorium.exe",
+            "maxthon.exe",
+            "whale.exe",
+            "chromium.exe",
+            "iexplore.exe"
+        };
+
+        public static bool IsKnownBrowserProcess(string processName)
+        {
+            string normalized = AppSettings.NormalizeProcessName(processName);
+            return normalized.Length > 0 && KnownBrowserProcesses.Contains(normalized);
+        }
+
+        public static bool ShouldSuppressForFullscreen(
+            bool pauseInFullscreen,
+            bool allowFullscreenBrowsers,
+            string foregroundProcessName,
+            int notificationState,
+            bool ignoreBusyNotificationState,
+            bool isForegroundWindowFullscreen)
+        {
+            if (!pauseInFullscreen)
+            {
+                return false;
+            }
+
+            bool allowedBrowser = allowFullscreenBrowsers && IsKnownBrowserProcess(foregroundProcessName);
+            if (IsNotificationStateFullscreenValue(notificationState, ignoreBusyNotificationState || allowedBrowser))
+            {
+                return true;
+            }
+
+            if (!allowedBrowser && isForegroundWindowFullscreen)
+            {
+                return true;
+            }
+
+            return false;
+        }
+
         public static bool IsElevatedShellProcess(string processName)
         {
             string normalized = AppSettings.NormalizeProcessName(processName);
@@ -182,7 +237,12 @@ namespace ShakeCursor
 
             string exePath = null;
             string wtsName = null;
-            if (pid != 0 && ((settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0) || settings.AutoDetectGames))
+            bool needProcessName =
+                (settings.ExcludedProcesses != null && settings.ExcludedProcesses.Count > 0) ||
+                settings.AutoDetectGames ||
+                (settings.PauseInFullscreen && settings.AllowFullscreenBrowsers);
+
+            if (pid != 0 && needProcessName)
             {
                 exePath = TryGetProcessExecutableName(pid);
                 if (exePath == null)
@@ -225,12 +285,21 @@ namespace ShakeCursor
 
             if (settings.PauseInFullscreen)
             {
-                if (IsNotificationStateFullscreen(ignoreBusyNotificationState))
+                int notificationState = QueryUserNotificationStateSafe();
+                bool allowedBrowser = settings.AllowFullscreenBrowsers && IsKnownBrowserProcess(candidateName);
+                bool isFullscreenWin = false;
+                if (!allowedBrowser && !IsNotificationStateFullscreenValue(notificationState, ignoreBusyNotificationState))
                 {
-                    return true;
+                    isFullscreenWin = IsForegroundWindowFullscreen(hwnd);
                 }
 
-                if (IsForegroundWindowFullscreen(hwnd))
+                if (ShouldSuppressForFullscreen(
+                    settings.PauseInFullscreen,
+                    settings.AllowFullscreenBrowsers,
+                    candidateName,
+                    notificationState,
+                    ignoreBusyNotificationState,
+                    isFullscreenWin))
                 {
                     return true;
                 }
@@ -239,15 +308,15 @@ namespace ShakeCursor
             return false;
         }
 
-        private static bool IsNotificationStateFullscreen(bool ignoreBusy)
+        private static int QueryUserNotificationStateSafe()
         {
             try
             {
-                int state = 0;
+                int state = 5;
                 int hr = NativeMethods.SHQueryUserNotificationState(out state);
                 if (hr == 0)
                 {
-                    return IsNotificationStateFullscreenValue(state, ignoreBusy);
+                    return state;
                 }
             }
             catch
@@ -255,7 +324,7 @@ namespace ShakeCursor
                 // Ignore shell query failures
             }
 
-            return false;
+            return 5;
         }
 
         private static bool IsForegroundWindowFullscreen(IntPtr hwnd)

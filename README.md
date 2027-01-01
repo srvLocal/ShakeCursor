@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.5-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.5" />
+    <img src="https://img.shields.io/badge/Release-v1.8.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.0" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
-  <img src="https://img.shields.io/badge/Tests-53%20passing-22C55E?style=flat-square" alt="53 Tests Passing" />
+  <img src="https://img.shields.io/badge/Size-~233%20KB-18181C?style=flat-square" alt="Size ~233 KB" />
+  <img src="https://img.shields.io/badge/Tests-57%20passing-22C55E?style=flat-square" alt="57 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,7 +20,7 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.5</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.8.0</strong></a>
 </p>
 
 ---
@@ -39,11 +39,11 @@
   <table>
     <tr>
       <td align="center" valign="top">
-        <img src="assets/settings-dark.png" alt="ShakeCursor v1.7 Settings" width="440" /><br/>
-        <sub><b>Settings</b> · Compact 3-tab UI, live preview, ring colors &amp; Spotlight</sub>
+        <img src="assets/settings-dark.png" alt="ShakeCursor v1.8 Settings" width="440" /><br/>
+        <sub><b>Settings</b> · Compact 3-tab UI, live preview, Crosshair guides &amp; Spotlight</sub>
       </td>
       <td align="center" valign="top">
-        <img src="assets/tray-menu-dark.png" alt="ShakeCursor v1.7 Tray Menu" width="240" /><br/>
+        <img src="assets/tray-menu-dark.png" alt="ShakeCursor v1.8 Tray Menu" width="240" /><br/>
         <sub><b>System Tray Menu</b> · Status header, timed pause &amp; click highlight</sub>
       </td>
     </tr>
@@ -60,9 +60,13 @@
   - Windows 11 Accessibility pointer styles (Black, Inverted, Custom Color),
   - standard white pointer (razor-sharp Windows 11 vector arrow).
 - **Spotlight locate mode:** Optional soft screen dim with a bright circular halo centered on the enlarged cursor — especially helpful across multi-monitor setups and `Double Ctrl`.
+- **Crosshair guides on locate:** Optional subtle edge-to-edge guide lines extending from the cursor to monitor edges (direct premultiplied DIB rendering with dirty-frame skip optimization and zero ghosting).
 - **Click highlight mode (left / right):** Optional presentation/recording mode rendering soft expanding ripples on mouse clicks (distinct double ring for right-click) via passive Raw Input — auto-paused in games.
+- **Smart fullscreen browser pause:** Keeps ShakeCursor working over fullscreen YouTube and web videos in Chrome, Edge, Firefox, Yandex Browser, Opera, Brave, Vivaldi, Arc, and more — while still auto-pausing in games, media players, and exclusive D3D fullscreen.
+- **1-click style presets:** Quickly switch between **macOS Classic**, **Ultra Visible (multi-monitor)**, and **Presentation & Recording** from the **Profile ▾** menu without touching system or exclusion settings.
+- **Locate after wake or display change:** Optional brief pointer highlight after waking from sleep, unlocking your session, or connecting/rearranging monitors.
 - **Locate & click ring color presets:** Choose between **Blue**, **White** (with subtle dark backing for light backgrounds), **Green**, **Orange**, and **System** (Windows 11 accent color).
-- **Live interactive preview:** Adjusting size, sensitivity, hold duration, ring color, or Spotlight immediately animates the cursor inside the settings preview box.
+- **Live interactive preview:** Adjusting size, sensitivity, hold duration, ring color, Crosshair, or Spotlight immediately animates the cursor inside the settings preview box.
 - **Fine-grained hold duration slider:** Smoothly tune how long the enlarged cursor stays visible from **`0.15s` to `1.50s`** (in `0.05s` steps) with live preview.
 - **Multi-monitor & quick control hotkeys:**
   - **Double `Ctrl`** *(optional)* via passive keyboard Raw Input — ignores `Ctrl+C`/`Ctrl+V` and held key repeat.
@@ -74,14 +78,15 @@
 
 ## Why ShakeCursor?
 
-| Feature | ShakeCursor | Windows Built-in Ctrl Circle | Heavy Cross-Platform Tools |
+| Feature | ShakeCursor | Windows PowerToys | Windows Built-in Ctrl Circle |
 | :--- | :---: | :---: | :---: |
-| macOS-style shake-to-locate | **Yes** | No | Sometimes |
-| Animated `.ani` & custom cursors | **Automatic** | No | Rarely |
-| Zero global `WH_MOUSE_LL` hooks | **Yes** | Yes | Often uses hooks |
-| Game auto-detect & anti-cheat safe | **Yes** | No | No |
-| Click highlight ripples (LMB/RMB) | **Built-in** | No | Separate tool |
-| Binary size | **~217 KB** | Built-in | 20–100+ MB |
+| macOS-style shake-to-locate | **Yes** | No | No |
+| Animated `.ani` & custom cursors | **Automatic** | No | No |
+| Spotlight & Crosshair guides | **Both built-in** | Separate utilities | No |
+| Click highlight ripples (LMB/RMB) | **Built-in** | Separate utility | No |
+| Zero global `WH_MOUSE_LL` hooks | **Yes** | Uses hooks | Yes |
+| Game auto-detect & browser video exception | **Yes** | Basic exclusion list | No |
+| Binary size | **~233 KB** | ~300+ MB suite | Built-in |
 
 > [!NOTE]
 > **Game & Anti-Cheat Safety:** ShakeCursor never installs `WH_MOUSE_LL` or `WH_KEYBOARD_LL` hooks. It listens exclusively to passive Raw Input (`RIDEV_INPUTSINK`) and auto-pauses in fullscreen/borderless apps, hidden-cursor states, and detected games (Steam multi-drive libraries, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, plus `WTSEnumerateProcesses` fallback for protected titles). Manually removed games are saved to a whitelist so they are never re-added automatically.
@@ -104,7 +109,7 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 53 unit tests
+# Build and run all 57 unit tests
 .\build.ps1 -Test
 ```
 
