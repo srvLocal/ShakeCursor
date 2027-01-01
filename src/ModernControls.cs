@@ -761,7 +761,7 @@ namespace ShakeCursor
         {
             _sensitivity = Math.Max(1, Math.Min(10, sensitivity));
             _maxScale = maxScale;
-            _holdDurationMs = Math.Max(150.0, Math.Min(3000.0, holdDurationMs));
+            _holdDurationMs = Math.Max(150.0, Math.Min(1500.0, holdDurationMs));
             _showLocateRing = showLocateRing;
             _ringColor = ringColor;
             _previewSpotlight = previewSpotlight;
@@ -835,7 +835,7 @@ namespace ShakeCursor
 
         public void OnHoldPresetPreview(double holdDurationMs)
         {
-            _holdDurationMs = Math.Max(150.0, Math.Min(3000.0, holdDurationMs));
+            _holdDurationMs = Math.Max(150.0, Math.Min(1500.0, holdDurationMs));
             _animMode = PreviewAnimMode.HoldDemo;
             _demoWithWiggle = false;
             _animStartMs = _clock.ElapsedMilliseconds;

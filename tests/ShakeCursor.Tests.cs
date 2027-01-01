@@ -1111,9 +1111,9 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.4.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.4.0");
-            AssertEqual("1.7.4", AppVersion.Display, "AppVersion.Display must be 1.7.4");
-            AssertEqual("v1.7.4", AppVersion.Badge, "AppVersion.Badge must be v1.7.4 for build 4");
+            AssertEqual("1.7.5.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.5.0");
+            AssertEqual("1.7.5", AppVersion.Display, "AppVersion.Display must be 1.7.5");
+            AssertEqual("v1.7.5", AppVersion.Badge, "AppVersion.Badge must be v1.7.5 for build 5");
 
             AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
             AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
@@ -1275,19 +1275,19 @@ namespace ShakeCursor.Tests
 
                 legacyLong.HoldDurationMs = 9000;
                 legacyLong.Normalize();
-                AssertEqual(3000, legacyLong.HoldDurationMs, "HoldDurationMs clamps maximum to 3000");
+                AssertEqual(1500, legacyLong.HoldDurationMs, "HoldDurationMs clamps maximum to 1500");
 
                 // Custom duration round-trip save/load & import
-                legacyLong.HoldDurationMs = 1350;
+                legacyLong.HoldDurationMs = 1150;
                 AppSettings.Save(legacyLong, tempFile);
                 AppSettings reloaded = AppSettings.Load(tempFile);
-                AssertEqual(1350, reloaded.HoldDurationMs, "Custom 1350ms persists across reload");
+                AssertEqual(1150, reloaded.HoldDurationMs, "Custom 1150ms persists across reload");
 
                 AppSettings imported;
                 string err;
-                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HoldDurationMs\":2150}"));
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HoldDurationMs\":1250}"));
                 AssertTrue(AppSettings.TryImport(tempFile, out imported, out err), "TryImport recognizes HoldDurationMs");
-                AssertEqual(2150, imported.HoldDurationMs, "Imported HoldDurationMs matches 2150");
+                AssertEqual(1250, imported.HoldDurationMs, "Imported HoldDurationMs matches 1250");
 
                 imported.ResetToDefaults();
                 AssertEqual(450, imported.HoldDurationMs, "ResetToDefaults restores HoldDurationMs=450");
@@ -1297,16 +1297,16 @@ namespace ShakeCursor.Tests
                 if (File.Exists(tempFile)) File.Delete(tempFile);
             }
 
-            // Animation state machine honors 3000ms hold duration
+            // Animation state machine honors 1500ms hold duration
             AnimationStateMachine anim = new AnimationStateMachine();
-            anim.SetHoldDuration(3000.0);
+            anim.SetHoldDuration(1500.0);
             anim.Trigger(0, 4.0);
             anim.Update(200);
             AssertEqual(AnimationPhase.Holding, anim.Phase, "Should be holding at 200ms");
-            anim.Update(2700);
-            AssertEqual(AnimationPhase.Holding, anim.Phase, "Should still be holding at 2700ms (2500ms hold)");
-            anim.Update(3250);
-            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Should begin shrinking after 3000ms hold elapsed");
+            anim.Update(1400);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Should still be holding at 1400ms (1200ms hold)");
+            anim.Update(1750);
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Should begin shrinking after 1500ms hold elapsed");
         }
     }
 }

@@ -214,7 +214,7 @@ namespace ShakeCursor
         public static int ClampHoldDurationMs(int ms)
         {
             if (ms < 150) return 150;
-            if (ms > 3000) return 3000;
+            if (ms > 1500) return 1500;
             return ms;
         }
 

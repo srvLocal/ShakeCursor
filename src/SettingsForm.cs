@@ -577,7 +577,7 @@ namespace ShakeCursor
 
             _sliderHoldDuration = new ModernSlider(_theme);
             _sliderHoldDuration.Minimum = 3;
-            _sliderHoldDuration.Maximum = 60;
+            _sliderHoldDuration.Maximum = 30;
             _sliderHoldDuration.Location = new Point(174, row3Y);
             _sliderHoldDuration.Size = new Size(250, 24);
             _sliderHoldDuration.ValueChanged += OnHoldDurationChanged;

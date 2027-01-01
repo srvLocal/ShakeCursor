@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.4-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.4" />
+    <img src="https://img.shields.io/badge/Release-v1.7.5-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.5" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/build%20%26%20test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>Русский</strong>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.7.4</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.7.5</strong></a>
 </p>
 
 ---
@@ -63,7 +63,7 @@
 - **Подсветка кликов ЛКМ / ПКМ:** отключаемый режим для презентаций и записи экрана — мягкие кольца в месте нажатия (для ПКМ — двойное кольцо контрастного цвета) через пассивный Raw Input, с автопаузой в играх.
 - **Выбор цвета кольца-маячка и кликов:** 5 пресетов — **Синий**, **Белый** (с тёмной подложкой для светлого фона), **Зелёный**, **Оранжевый** и **Системный** (акцент Windows 11).
 - **Живое превью в реальном времени:** изменение размера, чувствительности, длительности, цвета кольца или «Прожектора» сразу анимирует курсор в окне настроек.
-- **Точная настройка времени удержания:** плавный ползунок **`0.15 с – 3.00 с`** (шаг `0.05 с`) с живым превью прямо в окне настроек.
+- **Точная настройка времени удержания:** плавный ползунок **`0.15 с – 1.50 с`** (шаг `0.05 с`) с живым превью прямо в окне настроек.
 - **Поиск с клавиатуры и быстрые хоткеи:**
   - **Двойной `Ctrl`** *(опционально)* через пассивный Raw Input — игнорирует `Ctrl+C`/`Ctrl+V` и удержание клавиши.
   - **`Ctrl + Alt + ← / →`** переносит курсор в центр соседнего монитора по кругу и подсвечивает его.
