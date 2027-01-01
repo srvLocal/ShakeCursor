@@ -70,6 +70,7 @@ namespace ShakeCursor.Tests
             Run("Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight", Test_GameGuard_NotificationState_IgnoresBusyDuringSpotlight);
             Run("Test_GameGuard_ElevatedShellProcesses_Detected", Test_GameGuard_ElevatedShellProcesses_Detected);
             Run("Test_SpotlightRadialVeilFactor_SmoothAndBounded", Test_SpotlightRadialVeilFactor_SmoothAndBounded);
+            Run("Test_AppSettings_HoldDurationMs_CustomRangeAndLegacyMigration", Test_AppSettings_HoldDurationMs_CustomRangeAndLegacyMigration);
 
             Console.WriteLine();
             Console.WriteLine(string.Format("Results: {0} passed, {1} failed", _passed, _failed));
@@ -1110,9 +1111,9 @@ namespace ShakeCursor.Tests
 
         private static void Test_AppVersion_Formatting()
         {
-            AssertEqual("1.7.3.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.3.0");
-            AssertEqual("1.7.3", AppVersion.Display, "AppVersion.Display must be 1.7.3");
-            AssertEqual("v1.7.3", AppVersion.Badge, "AppVersion.Badge must be v1.7.3 for build 3");
+            AssertEqual("1.7.4.0", AppVersion.Full, "AppVersion.Full must match AssemblyInfo 1.7.4.0");
+            AssertEqual("1.7.4", AppVersion.Display, "AppVersion.Display must be 1.7.4");
+            AssertEqual("v1.7.4", AppVersion.Badge, "AppVersion.Badge must be v1.7.4 for build 4");
 
             AssertEqual("1.7.1.0", AppVersion.FormatFull(new Version(1, 7, 1, 0)), "FormatFull patch");
             AssertEqual("1.7.1", AppVersion.FormatDisplay(new Version(1, 7, 1, 0)), "FormatDisplay patch");
@@ -1247,6 +1248,65 @@ namespace ShakeCursor.Tests
                 AssertTrue(v >= prev && v <= 1.0, "Radial veil factor must be monotonic non-decreasing in [0,1]");
                 prev = v;
             }
+        }
+
+        private static void Test_AppSettings_HoldDurationMs_CustomRangeAndLegacyMigration()
+        {
+            AppSettings defaults = new AppSettings();
+            AssertEqual(450, defaults.HoldDurationMs, "Default HoldDurationMs must be 450");
+            AssertEqual(450.0, defaults.GetEffectiveHoldDurationMs(), "Default effective hold must be 450.0");
+
+            string tempFile = Path.Combine(Path.GetTempPath(), "shakecursor_holdms_" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                // Legacy JSON with preset only -> migrates to corresponding ms
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HoldDurationPreset\":\"Fast\"}"));
+                AppSettings legacyFast = AppSettings.Load(tempFile);
+                AssertEqual(250, legacyFast.HoldDurationMs, "Legacy Fast preset migrates to 250ms");
+
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HoldDurationPreset\":\"Long\"}"));
+                AppSettings legacyLong = AppSettings.Load(tempFile);
+                AssertEqual(800, legacyLong.HoldDurationMs, "Legacy Long preset migrates to 800ms");
+
+                // Clamping bounds
+                legacyLong.HoldDurationMs = 50;
+                legacyLong.Normalize();
+                AssertEqual(150, legacyLong.HoldDurationMs, "HoldDurationMs clamps minimum to 150");
+
+                legacyLong.HoldDurationMs = 9000;
+                legacyLong.Normalize();
+                AssertEqual(3000, legacyLong.HoldDurationMs, "HoldDurationMs clamps maximum to 3000");
+
+                // Custom duration round-trip save/load & import
+                legacyLong.HoldDurationMs = 1350;
+                AppSettings.Save(legacyLong, tempFile);
+                AppSettings reloaded = AppSettings.Load(tempFile);
+                AssertEqual(1350, reloaded.HoldDurationMs, "Custom 1350ms persists across reload");
+
+                AppSettings imported;
+                string err;
+                File.WriteAllBytes(tempFile, Encoding.UTF8.GetBytes("{\"HoldDurationMs\":2150}"));
+                AssertTrue(AppSettings.TryImport(tempFile, out imported, out err), "TryImport recognizes HoldDurationMs");
+                AssertEqual(2150, imported.HoldDurationMs, "Imported HoldDurationMs matches 2150");
+
+                imported.ResetToDefaults();
+                AssertEqual(450, imported.HoldDurationMs, "ResetToDefaults restores HoldDurationMs=450");
+            }
+            finally
+            {
+                if (File.Exists(tempFile)) File.Delete(tempFile);
+            }
+
+            // Animation state machine honors 3000ms hold duration
+            AnimationStateMachine anim = new AnimationStateMachine();
+            anim.SetHoldDuration(3000.0);
+            anim.Trigger(0, 4.0);
+            anim.Update(200);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Should be holding at 200ms");
+            anim.Update(2700);
+            AssertEqual(AnimationPhase.Holding, anim.Phase, "Should still be holding at 2700ms (2500ms hold)");
+            anim.Update(3250);
+            AssertEqual(AnimationPhase.Shrinking, anim.Phase, "Should begin shrinking after 3000ms hold elapsed");
         }
     }
 }

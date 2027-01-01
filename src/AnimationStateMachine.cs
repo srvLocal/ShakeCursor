@@ -53,7 +53,7 @@ namespace ShakeCursor
         public void SetHoldDuration(double holdMs)
         {
             if (holdMs < 150.0) holdMs = 150.0;
-            if (holdMs > 2000.0) holdMs = 2000.0;
+            if (holdMs > 3000.0) holdMs = 3000.0;
             _holdDurationMs = holdMs;
         }
 

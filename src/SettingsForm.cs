@@ -51,7 +51,8 @@ namespace ShakeCursor
         private Label _lblSensBadge;
         private ModernSlider _sliderMaxScale;
         private Label _lblScaleBadge;
-        private SegmentedControl _segHoldPreset;
+        private ModernSlider _sliderHoldDuration;
+        private Label _lblHoldBadge;
         private ColorSwatchPicker _ringColorPicker;
         private Label _lblRingColorBadge;
 
@@ -566,21 +567,27 @@ namespace ShakeCursor
             _lblScaleBadge.Size = new Size(cardW - 450, 18);
             _lblScaleBadge.TextAlign = ContentAlignment.MiddleRight;
 
-            int row3Y = 194;
+            int row3Y = 192;
             Label lblHold = new Label();
             lblHold.Text = Localizer.T("slider.hold");
             lblHold.ForeColor = _theme.TextPrimary;
             lblHold.BackColor = _theme.CardBg;
             lblHold.AutoSize = true;
-            lblHold.Location = new Point(18, row3Y + 6);
+            lblHold.Location = new Point(18, row3Y + 4);
 
-            _segHoldPreset = new SegmentedControl(_theme);
-            _segHoldPreset.Location = new Point(174, row3Y);
-            _segHoldPreset.Size = new Size(cardW - 192, 28);
-            _segHoldPreset.SetOptions(
-                new string[] { "Fast", "Mac", "Long" },
-                new string[] { Localizer.T("hold.fast"), Localizer.T("hold.mac"), Localizer.T("hold.long") });
-            _segHoldPreset.SelectedKeyChanged += OnHoldPresetChanged;
+            _sliderHoldDuration = new ModernSlider(_theme);
+            _sliderHoldDuration.Minimum = 3;
+            _sliderHoldDuration.Maximum = 60;
+            _sliderHoldDuration.Location = new Point(174, row3Y);
+            _sliderHoldDuration.Size = new Size(250, 24);
+            _sliderHoldDuration.ValueChanged += OnHoldDurationChanged;
+
+            _lblHoldBadge = new Label();
+            _lblHoldBadge.ForeColor = _theme.TextSecondary;
+            _lblHoldBadge.BackColor = _theme.CardBg;
+            _lblHoldBadge.Location = new Point(432, row3Y + 4);
+            _lblHoldBadge.Size = new Size(cardW - 450, 18);
+            _lblHoldBadge.TextAlign = ContentAlignment.MiddleRight;
 
             int row4Y = 234;
             Label lblRingColor = new Label();
@@ -608,7 +615,8 @@ namespace ShakeCursor
             cardAppearance.Controls.Add(_sliderMaxScale);
             cardAppearance.Controls.Add(_lblScaleBadge);
             cardAppearance.Controls.Add(lblHold);
-            cardAppearance.Controls.Add(_segHoldPreset);
+            cardAppearance.Controls.Add(_sliderHoldDuration);
+            cardAppearance.Controls.Add(_lblHoldBadge);
             cardAppearance.Controls.Add(lblRingColor);
             cardAppearance.Controls.Add(_ringColorPicker);
             cardAppearance.Controls.Add(_lblRingColorBadge);
@@ -932,7 +940,11 @@ namespace ShakeCursor
                 _tglSpotlight.SetCheckedSilently(_settings.SpotlightOnLocate);
                 _tglClickHighlight.SetCheckedSilently(_settings.ClickHighlight);
                 _tglShowTrayIcon.SetCheckedSilently(_settings.ShowTrayIcon);
-                _segHoldPreset.SetSelectedKeySilently(_settings.HoldDurationPreset);
+                int holdTick = (int)Math.Round(_settings.GetEffectiveHoldDurationMs() / 50.0);
+                if (holdTick < _sliderHoldDuration.Minimum) holdTick = _sliderHoldDuration.Minimum;
+                if (holdTick > _sliderHoldDuration.Maximum) holdTick = _sliderHoldDuration.Maximum;
+                _sliderHoldDuration.Value = holdTick;
+                UpdateHoldDurationBadge(holdTick * 50);
                 _ringColorPicker.SetSelectedKeySilently(_settings.RingColorPreset);
                 UpdateRingColorBadge(_settings.RingColorPreset);
 
@@ -948,7 +960,7 @@ namespace ShakeCursor
                 _cursorBanner.SyncParametersSilently(
                     _settings.Sensitivity,
                     _settings.MaxScale,
-                    AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset),
+                    _settings.GetEffectiveHoldDurationMs(),
                     _settings.ShowLocateRing,
                     ThemePalette.ResolveRingColor(_settings.RingColorPreset, _theme),
                     _settings.SpotlightOnLocate);
@@ -1000,12 +1012,19 @@ namespace ShakeCursor
             }
         }
 
-        private void OnHoldPresetChanged(object sender, EventArgs e)
+        private void UpdateHoldDurationBadge(int holdMs)
         {
+            _lblHoldBadge.Text = (holdMs / 1000.0).ToString("0.00", CultureInfo.InvariantCulture) + " " + Localizer.T("unit.sec");
+        }
+
+        private void OnHoldDurationChanged(object sender, EventArgs e)
+        {
+            int holdMs = _sliderHoldDuration.Value * 50;
+            UpdateHoldDurationBadge(holdMs);
             OnControlChanged(sender, e);
             if (!_loading)
             {
-                _cursorBanner.OnHoldPresetPreview(AppSettings.GetHoldDurationMs(_segHoldPreset.SelectedKey));
+                _cursorBanner.OnHoldPresetPreview(holdMs);
             }
         }
 
@@ -1210,7 +1229,7 @@ namespace ShakeCursor
             _settings.SpotlightOnLocate = _tglSpotlight.Checked;
             _settings.ClickHighlight = _tglClickHighlight.Checked;
             _settings.ShowTrayIcon = _tglShowTrayIcon.Checked;
-            _settings.HoldDurationPreset = AppSettings.NormalizeHoldPreset(_segHoldPreset.SelectedKey);
+            _settings.HoldDurationMs = _sliderHoldDuration.Value * 50;
             _settings.RingColorPreset = AppSettings.NormalizeRingColorPreset(_ringColorPicker.SelectedKey);
             _settings.Sensitivity = _sliderSensitivity.Value;
             _settings.MaxScale = _sliderMaxScale.Value / 2.0;

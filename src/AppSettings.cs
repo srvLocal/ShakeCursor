@@ -60,6 +60,9 @@ namespace ShakeCursor
         public string HoldDurationPreset { get; set; }
 
         [DataMember]
+        public int HoldDurationMs { get; set; }
+
+        [DataMember]
         public bool ClickHighlight { get; set; }
 
         [DataMember]
@@ -86,8 +89,11 @@ namespace ShakeCursor
         private void OnDeserializing(StreamingContext context)
         {
             // DataContractJsonSerializer skips constructors during deserialization.
-            // Pre-populate defaults so fields absent in v1.0 settings.json keep sane values.
+            // Pre-populate defaults so fields absent in older settings.json keep sane values.
             ApplyDefaults();
+            // Zero marker lets Normalize() migrate legacy HoldDurationPreset -> HoldDurationMs
+            // when HoldDurationMs is absent in settings.json.
+            HoldDurationMs = 0;
         }
 
         private void ApplyDefaults()
@@ -107,6 +113,7 @@ namespace ShakeCursor
             MonitorTeleportHotkey = true;
             ShowLocateRing = false;
             HoldDurationPreset = "Mac";
+            HoldDurationMs = 450;
             ClickHighlight = false;
             RingColorPreset = "Sapphire";
             ShowTrayIcon = true;
@@ -148,6 +155,14 @@ namespace ShakeCursor
             CursorStyle = NormalizeCursorStyle(CursorStyle);
             Language = Localizer.NormalizeLanguageSetting(Language);
             HoldDurationPreset = NormalizeHoldPreset(HoldDurationPreset);
+            if (HoldDurationMs <= 0)
+            {
+                HoldDurationMs = (int)Math.Round(GetHoldDurationMs(HoldDurationPreset));
+            }
+            else
+            {
+                HoldDurationMs = ClampHoldDurationMs(HoldDurationMs);
+            }
             RingColorPreset = NormalizeRingColorPreset(RingColorPreset);
             ThemeMode = ThemePalette.NormalizeThemeMode(ThemeMode);
             ExcludedProcesses = NormalizeProcessList(ExcludedProcesses);
@@ -194,6 +209,21 @@ namespace ShakeCursor
                 return "System";
             }
             return "Sapphire";
+        }
+
+        public static int ClampHoldDurationMs(int ms)
+        {
+            if (ms < 150) return 150;
+            if (ms > 3000) return 3000;
+            return ms;
+        }
+
+        public double GetEffectiveHoldDurationMs()
+        {
+            int effective = HoldDurationMs > 0
+                ? HoldDurationMs
+                : (int)Math.Round(GetHoldDurationMs(HoldDurationPreset));
+            return (double)ClampHoldDurationMs(effective);
         }
 
         public static double GetHoldDurationMs(string preset)
@@ -420,6 +450,7 @@ namespace ShakeCursor
             copy.MonitorTeleportHotkey = MonitorTeleportHotkey;
             copy.ShowLocateRing = ShowLocateRing;
             copy.HoldDurationPreset = HoldDurationPreset;
+            copy.HoldDurationMs = HoldDurationMs;
             copy.ClickHighlight = ClickHighlight;
             copy.RingColorPreset = RingColorPreset;
             copy.ShowTrayIcon = ShowTrayIcon;
@@ -595,6 +626,7 @@ namespace ShakeCursor
                     "\"Sensitivity\"",
                     "\"MaxScale\"",
                     "\"HoldDurationPreset\"",
+                    "\"HoldDurationMs\"",
                     "\"Enabled\"",
                     "\"CursorStyle\"",
                     "\"RingColorPreset\"",

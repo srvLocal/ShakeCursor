@@ -103,7 +103,7 @@ namespace ShakeCursor
             _detector = new ShakeDetector();
             _doubleTapDetector = new DoubleTapDetector();
             _animation = new AnimationStateMachine();
-            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
+            _animation.SetHoldDuration(_settings.GetEffectiveHoldDurationMs());
             _cursorHider = new SystemCursorHider();
             _spotlight = new SpotlightWindow();
             _overlay = new OverlayWindow();
@@ -1233,6 +1233,7 @@ namespace ShakeCursor
             _settings.MonitorTeleportHotkey = imported.MonitorTeleportHotkey;
             _settings.ShowLocateRing = imported.ShowLocateRing;
             _settings.HoldDurationPreset = imported.HoldDurationPreset;
+            _settings.HoldDurationMs = imported.HoldDurationMs;
             _settings.ClickHighlight = imported.ClickHighlight;
             _settings.RingColorPreset = imported.RingColorPreset;
             _settings.ShowTrayIcon = imported.ShowTrayIcon;
@@ -1256,7 +1257,7 @@ namespace ShakeCursor
             _inputMonitor.SetClickMonitoring(_settings.ClickHighlight);
             _inputMonitor.SetTeleportHotkeys(_settings.MonitorTeleportHotkey);
             _inputMonitor.SetQuickHotkeys(_settings.QuickHotkeys);
-            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(_settings.HoldDurationPreset));
+            _animation.SetHoldDuration(_settings.GetEffectiveHoldDurationMs());
 
             if (!_settings.Enabled || !_settings.ClickHighlight)
             {
@@ -1344,7 +1345,7 @@ namespace ShakeCursor
             {
                 _spotlight.HideSpotlight();
             }
-            _animation.SetHoldDuration(AppSettings.GetHoldDurationMs(updated.HoldDurationPreset));
+            _animation.SetHoldDuration(updated.GetEffectiveHoldDurationMs());
             UpdateTrayStatus();
         }
 

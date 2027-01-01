@@ -4,14 +4,14 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.7.3-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.3" />
+    <img src="https://img.shields.io/badge/Release-v1.7.4-2F7CF6?style=flat-square&logo=github" alt="Release v1.7.4" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
   <img src="https://img.shields.io/badge/Size-~217%20KB-18181C?style=flat-square" alt="Size ~217 KB" />
-  <img src="https://img.shields.io/badge/Tests-52%20passing-22C55E?style=flat-square" alt="52 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-53%20passing-22C55E?style=flat-square" alt="53 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
   </a>
@@ -20,7 +20,7 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.3</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.7.4</strong></a>
 </p>
 
 ---
@@ -63,7 +63,7 @@
 - **Click highlight mode (left / right):** Optional presentation/recording mode rendering soft expanding ripples on mouse clicks (distinct double ring for right-click) via passive Raw Input — auto-paused in games.
 - **Locate & click ring color presets:** Choose between **Blue**, **White** (with subtle dark backing for light backgrounds), **Green**, **Orange**, and **System** (Windows 11 accent color).
 - **Live interactive preview:** Adjusting size, sensitivity, hold duration, ring color, or Spotlight immediately animates the cursor inside the settings preview box.
-- **Hold duration presets:** `Fast (0.25s)` · `Mac (0.45s)` · `Long (0.80s)`.
+- **Fine-grained hold duration slider:** Smoothly tune how long the enlarged cursor stays visible from **`0.15s` to `3.00s`** (in `0.05s` steps) with live preview.
 - **Multi-monitor & quick control hotkeys:**
   - **Double `Ctrl`** *(optional)* via passive keyboard Raw Input — ignores `Ctrl+C`/`Ctrl+V` and held key repeat.
   - **`Ctrl + Alt + ← / →`** jumps to the center of the adjacent monitor (wrapping around) and highlights the pointer.
@@ -104,7 +104,7 @@ No .NET SDK, Rust, or Visual Studio required — uses Windows' built-in C# 5 com
 # Build dist\ShakeCursor.exe and dist\ShakeCursor-Setup.exe
 .\build.ps1
 
-# Build and run all 52 unit tests
+# Build and run all 53 unit tests
 .\build.ps1 -Test
 ```
 
