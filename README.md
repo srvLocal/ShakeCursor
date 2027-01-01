@@ -4,13 +4,13 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.8.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.0" />
+    <img src="https://img.shields.io/badge/Release-v1.8.1-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.1" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/Build%20and%20Test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Size-~233%20KB-18181C?style=flat-square" alt="Size ~233 KB" />
+  <img src="https://img.shields.io/badge/Size-~240%20KB-18181C?style=flat-square" alt="Size ~240 KB" />
   <img src="https://img.shields.io/badge/Tests-57%20passing-22C55E?style=flat-square" alt="57 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
@@ -20,7 +20,7 @@
 <p align="center">
   <strong>English</strong> · <a href="README.ru.md">Русский</a>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.8.0</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Download v1.8.1</strong></a>
 </p>
 
 ---
@@ -86,7 +86,7 @@
 | Click highlight ripples (LMB/RMB) | **Built-in** | Separate utility | No |
 | Zero global `WH_MOUSE_LL` hooks | **Yes** | Uses hooks | Yes |
 | Game auto-detect & browser video exception | **Yes** | Basic exclusion list | No |
-| Binary size | **~233 KB** | ~300+ MB suite | Built-in |
+| Binary size | **~240 KB** | ~300+ MB suite | Built-in |
 
 > [!NOTE]
 > **Game & Anti-Cheat Safety:** ShakeCursor never installs `WH_MOUSE_LL` or `WH_KEYBOARD_LL` hooks. It listens exclusively to passive Raw Input (`RIDEV_INPUTSINK`) and auto-pauses in fullscreen/borderless apps, hidden-cursor states, and detected games (Steam multi-drive libraries, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames, plus `WTSEnumerateProcesses` fallback for protected titles). Manually removed games are saved to a whitelist so they are never re-added automatically.

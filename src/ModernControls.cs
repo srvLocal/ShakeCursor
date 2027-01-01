@@ -118,6 +118,10 @@ namespace ShakeCursor
             _animTarget = _progress;
             _animTimer.Stop();
             Invalidate();
+            if (Parent != null)
+            {
+                Parent.Invalidate();
+            }
         }
 
         public ToggleSwitch(ThemePalette theme)
@@ -271,6 +275,10 @@ namespace ShakeCursor
 
             Color offKnob = _theme.IsDark ? _theme.TextSecondary : Color.FromArgb(90, 94, 108);
             Color knobColor = LerpColor(offKnob, Color.White, _progress);
+            using (SolidBrush shadow = new SolidBrush(Color.FromArgb(_theme.IsDark ? 72 : 42, 0, 0, 0)))
+            {
+                g.FillEllipse(shadow, knobX + 0.5f, knobY + 1.0f, knobSize, knobSize);
+            }
             using (SolidBrush knobBrush = new SolidBrush(knobColor))
             {
                 g.FillEllipse(knobBrush, knobX, knobY, knobSize, knobSize);
@@ -459,11 +467,13 @@ namespace ShakeCursor
             if (filledW > 1.0f)
             {
                 using (GraphicsPath fillTrack = ThemePalette.CreateRoundedRectPath(thumbPad, trackY, filledW, trackH, trackH / 2.0f))
+                using (LinearGradientBrush grad = new LinearGradientBrush(
+                    new RectangleF(thumbPad, trackY, Math.Max(1.0f, filledW), trackH),
+                    _theme.AccentPressed,
+                    _theme.AccentHover,
+                    LinearGradientMode.Horizontal))
                 {
-                    using (SolidBrush brush = new SolidBrush(_theme.Accent))
-                    {
-                        g.FillPath(brush, fillTrack);
-                    }
+                    g.FillPath(grad, fillTrack);
                 }
             }
 
@@ -477,18 +487,22 @@ namespace ShakeCursor
                 }
             }
 
-            // Thumb
-            float outerR = 8.0f;
-            using (SolidBrush outerBrush = new SolidBrush(_theme.IsDark ? Color.FromArgb(52, 54, 64) : Color.White))
+            // Thumb with subtle drop shadow & crisp white outer rim
+            float outerR = (_hovered || _dragging) ? 8.4f : 7.8f;
+            using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(_theme.IsDark ? 90 : 48, 0, 0, 0)))
+            {
+                g.FillEllipse(shadowBrush, thumbX - outerR + 0.5f, centerY - outerR + 1.0f, outerR * 2.0f, outerR * 2.0f);
+            }
+            using (SolidBrush outerBrush = new SolidBrush(Color.White))
             {
                 g.FillEllipse(outerBrush, thumbX - outerR, centerY - outerR, outerR * 2.0f, outerR * 2.0f);
             }
-            using (Pen outerPen = new Pen(_theme.IsDark ? Color.FromArgb(90, 94, 110) : Color.FromArgb(190, 194, 208), 1.0f))
+            using (Pen outerPen = new Pen(Color.FromArgb(_theme.IsDark ? 55 : 185, 160, 168, 188), 1.0f))
             {
                 g.DrawEllipse(outerPen, thumbX - outerR, centerY - outerR, outerR * 2.0f, outerR * 2.0f);
             }
 
-            float innerR = _dragging ? 4.2f : 5.0f;
+            float innerR = _dragging ? 3.5f : (_hovered ? 4.6f : 4.2f);
             using (SolidBrush innerBrush = new SolidBrush(_theme.Accent))
             {
                 g.FillEllipse(innerBrush, thumbX - innerR, centerY - innerR, innerR * 2.0f, innerR * 2.0f);
@@ -501,6 +515,7 @@ namespace ShakeCursor
         private readonly ThemePalette _theme;
         private bool _isPrimary;
         private bool _isDanger;
+        private bool _showPlayGlyph;
         private bool _hovered;
         private bool _pressed;
 
@@ -514,6 +529,12 @@ namespace ShakeCursor
         {
             get { return _isDanger; }
             set { _isDanger = value; Invalidate(); }
+        }
+
+        public bool ShowPlayGlyph
+        {
+            get { return _showPlayGlyph; }
+            set { _showPlayGlyph = value; Invalidate(); }
         }
 
         public ModernButton(ThemePalette theme)
@@ -683,13 +704,45 @@ namespace ShakeCursor
                 }
             }
 
-            TextRenderer.DrawText(
-                g,
-                Text,
-                Font,
-                ClientRectangle,
-                fg,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            if (_showPlayGlyph)
+            {
+                TextFormatFlags mFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+                Size textSize = TextRenderer.MeasureText(g, Text, Font, new Size(int.MaxValue, int.MaxValue), mFlags);
+                int iconW = 9;
+                int gap = 7;
+                int totalW = iconW + gap + textSize.Width;
+                float startX = (Width - totalW) / 2.0f;
+                float cy = Height / 2.0f;
+                using (SolidBrush triBrush = new SolidBrush(fg))
+                {
+                    PointF[] tri = new PointF[]
+                    {
+                        new PointF(startX, cy - 4.4f),
+                        new PointF(startX + 8.0f, cy),
+                        new PointF(startX, cy + 4.4f)
+                    };
+                    g.FillPolygon(triBrush, tri);
+                }
+
+                Rectangle textRect = new Rectangle((int)Math.Round(startX + iconW + gap), 0, textSize.Width + 4, Height);
+                TextRenderer.DrawText(
+                    g,
+                    Text,
+                    Font,
+                    textRect,
+                    fg,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            }
+            else
+            {
+                TextRenderer.DrawText(
+                    g,
+                    Text,
+                    Font,
+                    ClientRectangle,
+                    fg,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+            }
         }
     }
 
@@ -731,6 +784,14 @@ namespace ShakeCursor
         private double _pulseProgress = 1.0;
         private long _lastScalePulseMs = -1000;
         private bool _stageHovered;
+        private bool _bannerHovered;
+        private string _actionHintText = "Тест";
+
+        public string ActionHintText
+        {
+            get { return _actionHintText; }
+            set { _actionHintText = string.IsNullOrEmpty(value) ? "Test" : value; Invalidate(); }
+        }
 
         public static float MapScaleToHeightPx(double maxScale)
         {
@@ -1115,11 +1176,12 @@ namespace ShakeCursor
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            bool hovered = GetStageRect().Contains(e.X, e.Y);
-            if (hovered != _stageHovered)
+            bool stageHov = GetStageRect().Contains(e.X, e.Y);
+            if (!_bannerHovered || stageHov != _stageHovered)
             {
-                _stageHovered = hovered;
-                Cursor = _stageHovered ? Cursors.Hand : Cursors.Default;
+                _bannerHovered = true;
+                _stageHovered = stageHov;
+                Cursor = Cursors.Hand;
                 Invalidate();
             }
             base.OnMouseMove(e);
@@ -1127,8 +1189,9 @@ namespace ShakeCursor
 
         protected override void OnMouseLeave(EventArgs e)
         {
-            if (_stageHovered)
+            if (_bannerHovered || _stageHovered)
             {
+                _bannerHovered = false;
                 _stageHovered = false;
                 Cursor = Cursors.Default;
                 Invalidate();
@@ -1138,7 +1201,7 @@ namespace ShakeCursor
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && GetStageRect().Contains(e.X, e.Y))
+            if (e.Button == MouseButtons.Left)
             {
                 PlayFullDemo();
             }
@@ -1221,6 +1284,20 @@ namespace ShakeCursor
 
                 float stageCenterX = stage.Left + stage.Width * 0.5f;
                 float stageCenterY = stage.Top + stage.Height * 0.5f;
+
+                // Subtle studio ambient accent glow inside preview stage
+                float glowR = stage.Width * 0.58f;
+                using (GraphicsPath glowPath = new GraphicsPath())
+                {
+                    glowPath.AddEllipse(stageCenterX - glowR, stageCenterY - glowR, glowR * 2.0f, glowR * 2.0f);
+                    using (PathGradientBrush pgb = new PathGradientBrush(glowPath))
+                    {
+                        pgb.CenterPoint = new PointF(stageCenterX, stageCenterY);
+                        pgb.CenterColor = Color.FromArgb(_theme.IsDark ? 36 : 24, _ringColor);
+                        pgb.SurroundColors = new Color[] { Color.FromArgb(0, _ringColor) };
+                        g.FillPath(pgb, glowPath);
+                    }
+                }
 
                 if (_previewSpotlight)
                 {
@@ -1356,8 +1433,14 @@ namespace ShakeCursor
                 }
             }
 
+            float pillW = 64.0f;
+            float pillH = 24.0f;
+            float pillX = Width - pillW - 12.0f;
+            float pillY = (Height - pillH) / 2.0f;
+            RectangleF pillRect = new RectangleF(pillX, pillY, pillW, pillH);
+
             int textX = (int)stage.Right + 13;
-            int textW = Math.Max(10, Width - textX - 12);
+            int textW = Math.Max(10, (int)pillX - textX - 10);
 
             using (Font titleFont = new Font("Segoe UI", 9.2F, FontStyle.Bold))
             {
@@ -1384,12 +1467,62 @@ namespace ShakeCursor
                     _theme.TextSecondary,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
+
+            // Interactive right-side "▶ Test" pill badge
+            using (GraphicsPath pillPath = ThemePalette.CreateRoundedRectPath(pillRect.X, pillRect.Y, pillRect.Width, pillRect.Height, 12.0f))
+            {
+                Color pBg = _bannerHovered
+                    ? Color.FromArgb(_theme.IsDark ? 50 : 32, _theme.Accent)
+                    : (_theme.IsDark ? Color.FromArgb(40, 40, 50) : Color.White);
+                Color pBorder = _bannerHovered
+                    ? Color.FromArgb(_theme.IsDark ? 120 : 95, _theme.Accent)
+                    : _theme.CardBorder;
+                using (SolidBrush pf = new SolidBrush(pBg))
+                {
+                    g.FillPath(pf, pillPath);
+                }
+                using (Pen pp = new Pen(pBorder, 1.0f))
+                {
+                    g.DrawPath(pp, pillPath);
+                }
+            }
+
+            Color pFg = _bannerHovered
+                ? (_theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.Accent)
+                : _theme.TextSecondary;
+            using (Font hintFont = new Font("Segoe UI", 7.8F, FontStyle.Bold))
+            {
+                TextFormatFlags mFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+                Size hs = TextRenderer.MeasureText(g, _actionHintText, hintFont, new Size(int.MaxValue, int.MaxValue), mFlags);
+                int iconW = 7;
+                int gap = 5;
+                float sx = pillRect.X + (pillRect.Width - (iconW + gap + hs.Width)) / 2.0f;
+                float cy = pillRect.Y + pillRect.Height / 2.0f;
+                using (SolidBrush triBrush = new SolidBrush(pFg))
+                {
+                    PointF[] tri = new PointF[]
+                    {
+                        new PointF(sx, cy - 3.6f),
+                        new PointF(sx + 6.4f, cy),
+                        new PointF(sx, cy + 3.6f)
+                    };
+                    g.FillPolygon(triBrush, tri);
+                }
+                Rectangle hr = new Rectangle((int)Math.Round(sx + iconW + gap), (int)Math.Round(pillRect.Y), hs.Width + 4, (int)Math.Round(pillRect.Height));
+                TextRenderer.DrawText(
+                    g,
+                    _actionHintText,
+                    hintFont,
+                    hr,
+                    pFg,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            }
         }
     }
 
     public sealed class ExclusionsListControl : Control
     {
-        private const int RowHeight = 28;
+        private const int RowHeight = 30;
         private const int PadX = 6;
         private const int PadY = 4;
 
@@ -1613,19 +1746,76 @@ namespace ShakeCursor
                                 }
                             }
 
+                            // Mini rounded process icon tile
+                            float iconSize = 18.0f;
+                            float iconX = PadX + 6.0f;
+                            float iconY = rowY + (RowHeight - iconSize) / 2.0f;
+                            using (GraphicsPath ip = ThemePalette.CreateRoundedRectPath(iconX, iconY, iconSize, iconSize, 5.0f))
+                            {
+                                using (SolidBrush ib = new SolidBrush(entry.IsAuto ? _theme.AccentSoft : _theme.SurfaceSubtle))
+                                {
+                                    g.FillPath(ib, ip);
+                                }
+                                Color iBorder = entry.IsAuto
+                                    ? Color.FromArgb(65, _theme.Accent)
+                                    : _theme.CardBorder;
+                                using (Pen ipen = new Pen(iBorder, 1.0f))
+                                {
+                                    g.DrawPath(ipen, ip);
+                                }
+                            }
+                            float icx = iconX + iconSize / 2.0f;
+                            float icy = iconY + iconSize / 2.0f;
+                            Color iColor = entry.IsAuto
+                                ? (_theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.Accent)
+                                : _theme.TextSecondary;
+                            using (Pen gp = new Pen(iColor, 1.1f))
+                            {
+                                gp.StartCap = LineCap.Round;
+                                gp.EndCap = LineCap.Round;
+                                gp.LineJoin = LineJoin.Round;
+                                if (entry.IsAuto)
+                                {
+                                    PointF[] miniShield = new PointF[]
+                                    {
+                                        new PointF(icx, icy - 4.4f),
+                                        new PointF(icx + 3.8f, icy - 2.8f),
+                                        new PointF(icx + 3.3f, icy + 1.0f),
+                                        new PointF(icx, icy + 4.4f),
+                                        new PointF(icx - 3.3f, icy + 1.0f),
+                                        new PointF(icx - 3.8f, icy - 2.8f)
+                                    };
+                                    g.DrawPolygon(gp, miniShield);
+                                }
+                                else
+                                {
+                                    using (GraphicsPath wp = ThemePalette.CreateRoundedRectPath(icx - 4.0f, icy - 3.4f, 8.0f, 6.8f, 1.3f))
+                                    {
+                                        g.DrawPath(gp, wp);
+                                    }
+                                    g.DrawLine(gp, icx - 3.6f, icy - 1.2f, icx + 3.6f, icy - 1.2f);
+                                }
+                            }
+
                             int textRight = rowRight - 28;
                             if (entry.IsAuto)
                             {
-                                int badgeW = 36;
+                                int badgeW = 38;
                                 int badgeH = 16;
                                 int badgeX = (isHovered ? rowRight - 28 : rowRight - 6) - badgeW;
                                 int badgeY = rowY + (RowHeight - badgeH) / 2;
                                 textRight = badgeX - 6;
 
                                 using (GraphicsPath bp = ThemePalette.CreateRoundedRectPath(badgeX, badgeY, badgeW, badgeH, 8.0f))
-                                using (SolidBrush bb = new SolidBrush(_theme.AccentSoft))
                                 {
-                                    g.FillPath(bb, bp);
+                                    using (SolidBrush bb = new SolidBrush(_theme.AccentSoft))
+                                    {
+                                        g.FillPath(bb, bp);
+                                    }
+                                    using (Pen bpen = new Pen(Color.FromArgb(65, _theme.Accent), 1.0f))
+                                    {
+                                        g.DrawPath(bpen, bp);
+                                    }
                                 }
 
                                 TextRenderer.DrawText(
@@ -1637,7 +1827,7 @@ namespace ShakeCursor
                                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
                             }
 
-                            Rectangle textRect = new Rectangle(PadX + 8, rowY, Math.Max(20, textRight - (PadX + 8)), RowHeight);
+                            Rectangle textRect = new Rectangle(PadX + 30, rowY, Math.Max(20, textRight - (PadX + 30)), RowHeight);
                             TextRenderer.DrawText(
                                 g,
                                 entry.Name,
@@ -1752,11 +1942,29 @@ namespace ShakeCursor
                 g.FillRectangle(outer, ClientRectangle);
             }
 
-            Color bg = _hovered
-                ? _theme.SurfaceHover
-                : (_theme.IsDark ? _theme.SurfaceSubtle : Color.White);
-            Color border = _hovered ? _theme.ToggleOffBorder : _theme.CardBorder;
-            Color dotColor = _active ? _theme.Success : _theme.Warning;
+            Color bg;
+            Color border;
+            Color dotColor;
+            Color textColor;
+
+            if (_active)
+            {
+                bg = _theme.IsDark
+                    ? (_hovered ? Color.FromArgb(28, 54, 40) : Color.FromArgb(20, 40, 30))
+                    : (_hovered ? Color.FromArgb(220, 250, 232) : _theme.SuccessSoft);
+                border = Color.FromArgb(_theme.IsDark ? (_hovered ? 100 : 72) : (_hovered ? 120 : 85), _theme.Success);
+                dotColor = _theme.Success;
+                textColor = _theme.IsDark ? Color.FromArgb(187, 247, 208) : Color.FromArgb(21, 128, 61);
+            }
+            else
+            {
+                bg = _theme.IsDark
+                    ? (_hovered ? Color.FromArgb(60, 46, 24) : _theme.WarningSoft)
+                    : _theme.WarningSoft;
+                border = Color.FromArgb(_theme.IsDark ? 95 : 105, _theme.Warning);
+                dotColor = _theme.Warning;
+                textColor = _theme.IsDark ? Color.FromArgb(253, 230, 138) : Color.FromArgb(180, 83, 9);
+            }
 
             using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 7.0f))
             {
@@ -1770,19 +1978,25 @@ namespace ShakeCursor
                 }
             }
 
+            float dotX = 12.0f;
+            float dotY = (Height - 7.0f) / 2.0f;
+            using (SolidBrush halo = new SolidBrush(Color.FromArgb(72, dotColor)))
+            {
+                g.FillEllipse(halo, dotX - 3.0f, dotY - 3.0f, 13.0f, 13.0f);
+            }
             using (SolidBrush dot = new SolidBrush(dotColor))
             {
-                g.FillEllipse(dot, 12.0f, (Height - 7.0f) / 2.0f, 7.0f, 7.0f);
+                g.FillEllipse(dot, dotX, dotY, 7.0f, 7.0f);
             }
 
             string text = _active ? Localizer.T("status.active") : Localizer.T("status.paused");
-            Rectangle textRect = new Rectangle(22, 0, Width - 26, Height);
+            Rectangle textRect = new Rectangle(24, 0, Width - 28, Height);
             TextRenderer.DrawText(
                 g,
                 text,
                 Font,
                 textRect,
-                _theme.TextPrimary,
+                textColor,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
         }
     }
@@ -2007,6 +2221,7 @@ namespace ShakeCursor
         private readonly Timer _animTimer;
         private string[] _keys = new string[0];
         private string[] _labels = new string[0];
+        private string[] _iconKeys = new string[0];
         private int _selectedIndex;
         private int _hoverIndex = -1;
         private float _slideProgress;
@@ -2073,8 +2288,14 @@ namespace ShakeCursor
 
         public void SetOptions(string[] keys, string[] labels)
         {
+            SetOptions(keys, labels, null);
+        }
+
+        public void SetOptions(string[] keys, string[] labels, string[] iconKeys)
+        {
             _keys = keys ?? new string[0];
             _labels = labels ?? new string[0];
+            _iconKeys = iconKeys ?? new string[0];
             if (_selectedIndex >= _keys.Length)
             {
                 _selectedIndex = 0;
@@ -2191,20 +2412,55 @@ namespace ShakeCursor
                         }
                     }
 
-                    // Smoothly sliding active indicator (elevated neutral pill)
+                    // Smoothly sliding active indicator (elevated pill with top sheen + bottom accent bar)
                     RectangleF activeRect = new RectangleF(3.0f + _slideProgress * segW, 3.0f, segW, Height - 6.0f);
-                    using (GraphicsPath ap = ThemePalette.CreateRoundedRectPath(activeRect.X, activeRect.Y, activeRect.Width, activeRect.Height, 5.0f))
+                    using (GraphicsPath ap = ThemePalette.CreateRoundedRectPath(activeRect.X, activeRect.Y, activeRect.Width, activeRect.Height, 5.5f))
                     {
-                        Color pillFill = _theme.IsDark ? Color.FromArgb(44, 44, 54) : Color.White;
-                        Color pillBorder = _theme.IsDark ? Color.FromArgb(66, 66, 80) : Color.FromArgb(216, 216, 224);
-                        using (SolidBrush ab = new SolidBrush(pillFill))
+                        if (_theme.IsDark)
                         {
-                            g.FillPath(ab, ap);
+                            using (LinearGradientBrush grad = new LinearGradientBrush(
+                                activeRect,
+                                Color.FromArgb(52, 52, 64),
+                                Color.FromArgb(40, 40, 50),
+                                LinearGradientMode.Vertical))
+                            {
+                                g.FillPath(grad, ap);
+                            }
+
+                            GraphicsState clip = g.Save();
+                            g.SetClip(ap);
+                            using (Pen sheen = new Pen(Color.FromArgb(26, 255, 255, 255), 1.0f))
+                            {
+                                g.DrawLine(sheen, activeRect.X + 5.0f, activeRect.Y + 1.0f, activeRect.Right - 5.0f, activeRect.Y + 1.0f);
+                            }
+                            g.Restore(clip);
+
+                            using (Pen apPen = new Pen(Color.FromArgb(72, 72, 88), 1.0f))
+                            {
+                                g.DrawPath(apPen, ap);
+                            }
                         }
-                        using (Pen apPen = new Pen(pillBorder, 1.0f))
+                        else
                         {
-                            g.DrawPath(apPen, ap);
+                            using (SolidBrush ab = new SolidBrush(Color.White))
+                            {
+                                g.FillPath(ab, ap);
+                            }
+                            using (Pen apPen = new Pen(Color.FromArgb(214, 216, 226), 1.0f))
+                            {
+                                g.DrawPath(apPen, ap);
+                            }
                         }
+                    }
+
+                    // Bottom sliding accent micro-pill
+                    float indW = Math.Min(28.0f, Math.Max(14.0f, activeRect.Width * 0.22f));
+                    float indX = activeRect.X + (activeRect.Width - indW) / 2.0f;
+                    float indY = activeRect.Bottom - 3.2f;
+                    using (GraphicsPath indPath = ThemePalette.CreateRoundedRectPath(indX, indY, indW, 2.5f, 1.25f))
+                    using (SolidBrush indBrush = new SolidBrush(_theme.Accent))
+                    {
+                        g.FillPath(indBrush, indPath);
                     }
 
                     for (int i = 0; i < _keys.Length; i++)
@@ -2212,16 +2468,43 @@ namespace ShakeCursor
                         RectangleF segRect = new RectangleF(3.0f + i * segW, 3.0f, segW, Height - 6.0f);
                         bool isSel = (i == _selectedIndex);
                         string text = i < _labels.Length ? _labels[i] : _keys[i];
+                        string iconKey = (i < _iconKeys.Length) ? _iconKeys[i] : null;
                         Color fg = isSel ? _theme.TextPrimary : _theme.TextSecondary;
+                        Color iconColor = isSel
+                            ? (_theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.Accent)
+                            : _theme.TextSecondary;
+
                         using (Font f = new Font(Font.FontFamily, Font.Size, isSel ? FontStyle.Bold : FontStyle.Regular))
                         {
-                            TextRenderer.DrawText(
-                                g,
-                                text,
-                                f,
-                                Rectangle.Round(segRect),
-                                fg,
-                                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                            if (!string.IsNullOrEmpty(iconKey))
+                            {
+                                TextFormatFlags mFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+                                Size ts = TextRenderer.MeasureText(g, text, f, new Size(int.MaxValue, int.MaxValue), mFlags);
+                                int iconW = 13;
+                                int gap = 6;
+                                float sx = segRect.X + (segRect.Width - (iconW + gap + ts.Width)) / 2.0f;
+                                float icy = segRect.Y + segRect.Height / 2.0f - 0.5f;
+                                DrawTabIcon(g, sx + iconW / 2.0f, icy, iconKey, iconColor);
+
+                                Rectangle textRect = new Rectangle((int)Math.Round(sx + iconW + gap), (int)Math.Round(segRect.Y - 0.5f), ts.Width + 4, (int)Math.Round(segRect.Height));
+                                TextRenderer.DrawText(
+                                    g,
+                                    text,
+                                    f,
+                                    textRect,
+                                    fg,
+                                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                            }
+                            else
+                            {
+                                TextRenderer.DrawText(
+                                    g,
+                                    text,
+                                    f,
+                                    Rectangle.Round(segRect),
+                                    fg,
+                                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+                            }
                         }
                     }
                 }
@@ -2229,6 +2512,53 @@ namespace ShakeCursor
                 using (Pen borderPen = new Pen(_theme.CardBorder, 1.0f))
                 {
                     g.DrawPath(borderPen, track);
+                }
+            }
+        }
+
+        private static void DrawTabIcon(Graphics g, float cx, float cy, string key, Color color)
+        {
+            using (Pen p = new Pen(color, 1.25f))
+            using (SolidBrush b = new SolidBrush(color))
+            {
+                p.StartCap = LineCap.Round;
+                p.EndCap = LineCap.Round;
+                p.LineJoin = LineJoin.Round;
+
+                if (string.Equals(key, "general", StringComparison.OrdinalIgnoreCase))
+                {
+                    g.DrawLine(p, cx - 5.2f, cy - 2.6f, cx + 5.2f, cy - 2.6f);
+                    g.DrawLine(p, cx - 5.2f, cy + 2.6f, cx + 5.2f, cy + 2.6f);
+                    g.FillEllipse(b, cx - 2.8f, cy - 4.4f, 3.6f, 3.6f);
+                    g.FillEllipse(b, cx + 0.4f, cy + 0.8f, 3.6f, 3.6f);
+                }
+                else if (string.Equals(key, "appearance", StringComparison.OrdinalIgnoreCase))
+                {
+                    PointF[] sparkle = new PointF[]
+                    {
+                        new PointF(cx, cy - 5.2f),
+                        new PointF(cx + 1.4f, cy - 1.4f),
+                        new PointF(cx + 5.2f, cy),
+                        new PointF(cx + 1.4f, cy + 1.4f),
+                        new PointF(cx, cy + 5.2f),
+                        new PointF(cx - 1.4f, cy + 1.4f),
+                        new PointF(cx - 5.2f, cy),
+                        new PointF(cx - 1.4f, cy - 1.4f)
+                    };
+                    g.DrawPolygon(p, sparkle);
+                }
+                else if (string.Equals(key, "games", StringComparison.OrdinalIgnoreCase))
+                {
+                    PointF[] shield = new PointF[]
+                    {
+                        new PointF(cx, cy - 5.2f),
+                        new PointF(cx + 4.4f, cy - 3.4f),
+                        new PointF(cx + 3.8f, cy + 1.0f),
+                        new PointF(cx, cy + 5.2f),
+                        new PointF(cx - 3.8f, cy + 1.0f),
+                        new PointF(cx - 4.4f, cy - 3.4f)
+                    };
+                    g.DrawPolygon(p, shield);
                 }
             }
         }
@@ -3101,9 +3431,9 @@ namespace ShakeCursor
             float cornerRadius = Math.Max(4.5f, Math.Min(11.0f, rect.Height * 0.26f));
             using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(r.X, r.Y, r.Width, r.Height, cornerRadius))
             {
-                Color top = theme.IsDark ? Color.FromArgb(38, 38, 48) : Color.White;
-                Color bot = theme.IsDark ? Color.FromArgb(27, 27, 34) : Color.FromArgb(240, 240, 245);
-                Color rim = theme.IsDark ? Color.FromArgb(60, 60, 74) : Color.FromArgb(220, 220, 228);
+                Color top = theme.IsDark ? Color.FromArgb(42, 46, 62) : Color.White;
+                Color bot = theme.IsDark ? Color.FromArgb(24, 26, 35) : Color.FromArgb(242, 244, 250);
+                Color rim = theme.IsDark ? Color.FromArgb(68, 74, 96) : Color.FromArgb(216, 220, 232);
 
                 using (LinearGradientBrush grad = new LinearGradientBrush(
                     r,
@@ -3112,6 +3442,17 @@ namespace ShakeCursor
                     LinearGradientMode.Vertical))
                 {
                     g.FillPath(grad, path);
+                }
+
+                if (theme.IsDark)
+                {
+                    GraphicsState clip = g.Save();
+                    g.SetClip(path);
+                    using (Pen sheen = new Pen(Color.FromArgb(32, 255, 255, 255), 1.0f))
+                    {
+                        g.DrawLine(sheen, r.X + cornerRadius * 0.7f, r.Y + 1.0f, r.Right - cornerRadius * 0.7f, r.Y + 1.0f);
+                    }
+                    g.Restore(clip);
                 }
 
                 using (Pen innerRim = new Pen(rim, 1.0f))
@@ -3159,6 +3500,7 @@ namespace ShakeCursor
             _toggle = new ToggleSwitch(theme);
             _toggle.Location = new Point(Width - _toggle.Width - 16, (Height - _toggle.Height) / 2);
             _toggle.Anchor = AnchorStyles.Right;
+            _toggle.CheckedChanged += delegate { Invalidate(); };
             Controls.Add(_toggle);
         }
 
@@ -3214,29 +3556,48 @@ namespace ShakeCursor
                 }
             }
 
-            // Left rounded vector icon tile
+            // Left rounded vector icon tile (reacts subtly to active toggle state)
             bool hasSubtitle = !string.IsNullOrEmpty(_subtitle);
+            bool isOn = (_toggle != null && _toggle.Checked);
             float tileSize = hasSubtitle ? 28.0f : 24.0f;
             float tx = hasSubtitle ? 16.0f : 14.0f;
             float ty = (Height - tileSize) / 2.0f;
             RectangleF tileRect = new RectangleF(tx, ty, tileSize, tileSize);
             using (GraphicsPath tp = ThemePalette.CreateRoundedRectPath(tileRect.X, tileRect.Y, tileRect.Width, tileRect.Height, 7.0f))
             {
-                Color tileFill = _hovered ? _theme.SurfaceHover : _theme.IconTileBg;
+                Color tileFill;
+                Color tileBorder;
+                if (isOn)
+                {
+                    tileFill = _theme.IsDark
+                        ? Color.FromArgb(_hovered ? 52 : 36, _theme.Accent)
+                        : Color.FromArgb(_hovered ? 36 : 24, _theme.Accent);
+                    tileBorder = _theme.IsDark
+                        ? Color.FromArgb(_hovered ? 115 : 82, _theme.Accent)
+                        : Color.FromArgb(_hovered ? 95 : 68, _theme.Accent);
+                }
+                else
+                {
+                    tileFill = _hovered ? _theme.SurfaceHover : _theme.IconTileBg;
+                    tileBorder = _hovered
+                        ? (_theme.IsDark ? Color.FromArgb(58, 58, 70) : _theme.CardBorder)
+                        : _theme.CardBorder;
+                }
+
                 using (SolidBrush tb = new SolidBrush(tileFill))
                 {
                     g.FillPath(tb, tp);
                 }
-                Color tileBorder = _hovered
-                    ? (_theme.IsDark ? Color.FromArgb(58, 58, 70) : _theme.CardBorder)
-                    : _theme.CardBorder;
                 using (Pen tpen = new Pen(tileBorder, 1.0f))
                 {
                     g.DrawPath(tpen, tp);
                 }
             }
 
-            DrawIconGlyph(g, tx + tileSize / 2.0f, ty + tileSize / 2.0f, _hovered ? _theme.TextPrimary : _theme.TextSecondary);
+            Color glyphColor = isOn
+                ? (_theme.IsDark ? Color.FromArgb(147, 197, 253) : _theme.Accent)
+                : (_hovered ? _theme.TextPrimary : _theme.TextSecondary);
+            DrawIconGlyph(g, tx + tileSize / 2.0f, ty + tileSize / 2.0f, glyphColor);
 
             int textX = hasSubtitle ? 56 : 52;
             int textW = Math.Max(40, _toggle.Left - textX - 12);
@@ -3450,6 +3811,203 @@ namespace ShakeCursor
                         break;
                 }
             }
+        }
+    }
+
+    public sealed class ValuePillBadge : Control
+    {
+        private readonly ThemePalette _theme;
+
+        public ValuePillBadge(ThemePalette theme)
+        {
+            _theme = theme;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(100, 22);
+            BackColor = theme.CardBg;
+            Font = new Font("Segoe UI", 8.1F, FontStyle.Regular);
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnTextChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.CardBg;
+            using (SolidBrush bg = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            string text = Text ?? string.Empty;
+            TextFormatFlags mFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+            Size ts = TextRenderer.MeasureText(g, text, Font, new Size(int.MaxValue, int.MaxValue), mFlags);
+            float pillW = Math.Min(Width - 1.0f, Math.Max(42.0f, ts.Width + 16.0f));
+            float pillH = Math.Max(18.0f, Height - 1.5f);
+            float pillX = Width - pillW - 0.5f;
+            float pillY = (Height - pillH) / 2.0f;
+
+            using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(pillX, pillY, pillW, pillH, 6.0f))
+            {
+                using (SolidBrush fill = new SolidBrush(_theme.SurfaceSubtle))
+                {
+                    g.FillPath(fill, path);
+                }
+                using (Pen pen = new Pen(_theme.CardBorder, 1.0f))
+                {
+                    g.DrawPath(pen, path);
+                }
+            }
+
+            Rectangle textRect = new Rectangle((int)Math.Round(pillX), 0, (int)Math.Round(pillW), Height);
+            TextRenderer.DrawText(
+                g,
+                text,
+                Font,
+                textRect,
+                _theme.TextPrimary,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+        }
+    }
+
+    public enum GhostLinkIcon
+    {
+        None,
+        Updates,
+        Profile
+    }
+
+    public sealed class GhostLinkButton : Control
+    {
+        private readonly ThemePalette _theme;
+        private readonly GhostLinkIcon _icon;
+        private bool _hovered;
+        private bool _isMuted;
+
+        public bool IsMuted
+        {
+            get { return _isMuted; }
+            set { _isMuted = value; Cursor = value ? Cursors.Default : Cursors.Hand; Invalidate(); }
+        }
+
+        public GhostLinkButton(ThemePalette theme, GhostLinkIcon icon)
+        {
+            _theme = theme;
+            _icon = icon;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Size = new Size(92, 24);
+            BackColor = theme.WindowBg;
+            Font = new Font("Segoe UI", 8.1F, FontStyle.Regular);
+            Cursor = Cursors.Hand;
+        }
+
+        public void FitToText()
+        {
+            Size ts = TextRenderer.MeasureText(Text ?? string.Empty, Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+            int iconSpace = (_icon != GhostLinkIcon.None) ? 16 : 0;
+            Width = Math.Max(48, ts.Width + iconSpace + 16);
+            Invalidate();
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnTextChanged(e);
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Color parentBg = Parent != null ? Parent.BackColor : _theme.WindowBg;
+            using (SolidBrush bg = new SolidBrush(parentBg))
+            {
+                g.FillRectangle(bg, ClientRectangle);
+            }
+
+            if (_hovered && !_isMuted)
+            {
+                using (GraphicsPath path = ThemePalette.CreateRoundedRectPath(0.5f, 0.5f, Width - 1.5f, Height - 1.5f, 6.0f))
+                {
+                    using (SolidBrush fill = new SolidBrush(_theme.SurfaceSubtle))
+                    {
+                        g.FillPath(fill, path);
+                    }
+                    using (Pen pen = new Pen(_theme.CardBorder, 1.0f))
+                    {
+                        g.DrawPath(pen, path);
+                    }
+                }
+            }
+
+            Color fg = _isMuted
+                ? _theme.TextMuted
+                : (_hovered ? _theme.TextPrimary : _theme.TextSecondary);
+
+            int textX = 7;
+            if (_icon != GhostLinkIcon.None)
+            {
+                float cx = 12.5f;
+                float cy = Height / 2.0f;
+                using (Pen p = new Pen(fg, 1.25f))
+                {
+                    p.StartCap = LineCap.Round;
+                    p.EndCap = LineCap.Round;
+                    p.LineJoin = LineJoin.Round;
+                    if (_icon == GhostLinkIcon.Updates)
+                    {
+                        g.DrawArc(p, cx - 4.0f, cy - 4.0f, 8.0f, 8.0f, 35, 285);
+                        g.DrawLines(p, new PointF[]
+                        {
+                            new PointF(cx + 1.5f, cy - 4.2f),
+                            new PointF(cx + 3.8f, cy - 2.2f),
+                            new PointF(cx + 1.2f, cy - 1.8f)
+                        });
+                    }
+                    else if (_icon == GhostLinkIcon.Profile)
+                    {
+                        g.DrawLine(p, cx - 4.0f, cy - 2.2f, cx + 4.0f, cy - 2.2f);
+                        g.DrawLine(p, cx - 4.0f, cy + 2.2f, cx + 4.0f, cy + 2.2f);
+                        using (SolidBrush b = new SolidBrush(fg))
+                        {
+                            g.FillEllipse(b, cx - 2.2f, cy - 3.8f, 3.2f, 3.2f);
+                            g.FillEllipse(b, cx + 0.2f, cy + 0.6f, 3.2f, 3.2f);
+                        }
+                    }
+                }
+                textX = 22;
+            }
+
+            Rectangle textRect = new Rectangle(textX, 0, Math.Max(10, Width - textX - 4), Height);
+            TextRenderer.DrawText(
+                g,
+                Text ?? string.Empty,
+                Font,
+                textRect,
+                fg,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
         }
     }
 }

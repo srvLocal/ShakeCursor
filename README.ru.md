@@ -4,13 +4,13 @@
 
 <p align="center">
   <a href="https://github.com/srvLocal/ShakeCursor/releases/latest">
-    <img src="https://img.shields.io/badge/Release-v1.8.0-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.0" />
+    <img src="https://img.shields.io/badge/Release-v1.8.1-2F7CF6?style=flat-square&logo=github" alt="Release v1.8.1" />
   </a>
   <a href="https://github.com/srvLocal/ShakeCursor/actions/workflows/build.yml">
     <img src="https://img.shields.io/badge/build%20%26%20test-Actions-18181C?style=flat-square&logo=githubactions" alt="Build and Test" />
   </a>
   <img src="https://img.shields.io/badge/Platform-Windows%2011%20x64-18181C?style=flat-square&logo=windows11" alt="Windows 11 x64" />
-  <img src="https://img.shields.io/badge/Size-~233%20KB-18181C?style=flat-square" alt="Size ~233 KB" />
+  <img src="https://img.shields.io/badge/Size-~240%20KB-18181C?style=flat-square" alt="Size ~240 KB" />
   <img src="https://img.shields.io/badge/Tests-57%20passing-22C55E?style=flat-square" alt="57 Tests Passing" />
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-MIT-A1A1AA?style=flat-square" alt="MIT License" />
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="README.md">English</a> · <strong>Русский</strong>
   &nbsp;&nbsp;|&nbsp;&nbsp;
-  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.8.0</strong></a>
+  <a href="https://github.com/srvLocal/ShakeCursor/releases/latest"><strong>⬇ Скачать v1.8.1</strong></a>
 </p>
 
 ---
@@ -86,7 +86,7 @@
 | Подсветка кликов ЛКМ / ПКМ | **Встроено** | Отдельная утилита | Нет |
 | Без глобальных хуков `WH_MOUSE_LL` | **Да** | Использует хуки | Да |
 | Автоопределение игр и видео в браузере | **Да** | Базовый список | Нет |
-| Размер файла | **~233 КБ** | ~300+ МБ | Встроено |
+| Размер файла | **~240 КБ** | ~300+ МБ | Встроено |
 
 > [!NOTE]
 > **Безопасность в играх и для античитов:** ShakeCursor не ставит хуки `WH_MOUSE_LL` / `WH_KEYBOARD_LL`. Используется только пассивный Raw Input (`RIDEV_INPUTSINK`), автопауза в полноэкранных/borderless-окнах и при скрытом курсоре, а также автоопределение игр (Steam со всеми библиотеками, Epic, Riot, Battle.net, GOG, EA, Ubisoft, XboxGames + резерв через `WTSEnumerateProcesses`). Удалённые вручную игры попадают в белый список и повторно не добавляются.
