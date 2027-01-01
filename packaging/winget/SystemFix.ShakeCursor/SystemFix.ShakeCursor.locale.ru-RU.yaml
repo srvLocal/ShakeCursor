@@ -1,0 +1,27 @@
+# Created for ShakeCursor v1.9.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.6.0.schema.json
+
+PackageIdentifier: SystemFix.ShakeCursor
+PackageVersion: 1.9.0
+PackageLocale: ru-RU
+Publisher: SystemFix
+PublisherUrl: https://github.com/srvLocal
+PublisherSupportUrl: https://github.com/srvLocal/ShakeCursor/issues
+Author: SystemFix
+PackageName: ShakeCursor
+PackageUrl: https://github.com/srvLocal/ShakeCursor
+License: MIT
+LicenseUrl: https://github.com/srvLocal/ShakeCursor/blob/main/LICENSE
+ShortDescription: Лёгкая нативная утилита поиска курсора при встряхивании мыши (как на macOS) для Windows 10/11.
+Description: ShakeCursor переносит функцию macOS «потряси мышкой, чтобы найти курсор» на Windows 10 и 11 (~254 КБ, без глобальных хуков). Поддерживает автоподхват кастомных и анимированных .ani курсоров, мультимониторный «Прожектор», направляющие линии, подсветку кликов, настраиваемые горячие клавиши и автопаузу в играх.
+Tags:
+  - cursor
+  - macos
+  - mouse
+  - utility
+  - windows-11
+  - курсор
+  - мышь
+ReleaseNotesUrl: https://github.com/srvLocal/ShakeCursor/releases/tag/v1.9.0
+ManifestType: locale
+ManifestVersion: 1.6.0

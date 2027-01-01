@@ -1,0 +1,25 @@
+# Created for ShakeCursor v1.9.0
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+
+PackageIdentifier: SystemFix.ShakeCursor
+PackageVersion: 1.9.0
+InstallerLocale: en-US
+MinimumOSVersion: 10.0.17763.0
+InstallerType: exe
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+InstallerSwitches:
+  Silent: --silent --no-start
+  SilentWithProgress: --silent --no-start
+  InstallLocation: --dir "<INSTALLPATH>"
+UpgradeBehavior: install
+ProductCode: ShakeCursor
+ReleaseDate: 2027-01-01
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/srvLocal/ShakeCursor/releases/download/v1.9.0/ShakeCursor-Setup.exe
+    InstallerSha256: D49BFBB9706FFA170BE947D1D9E15E84B2696B6145E04AB18027FFD54A363DB8
+ManifestType: installer
+ManifestVersion: 1.6.0
