@@ -137,8 +137,9 @@ If the process is ever force-killed mid-animation via Task Manager, simply relau
 ```text
 src/         Native C# 5 application source (Raw Input, DIBSection overlay, .ani parser, Fluent UI)
 installer/   Graphical Setup & Uninstaller embedding ShakeCursor.exe
-tests/       45 unit tests covering shake physics, animation, .ani parsing, settings, and layouts
-assets/      Repository banner and v1.6 UI screenshots
+tests/       60 unit tests covering shake physics, hotkeys, .ani parsing, settings, and layouts
+assets/      Repository banner, demo GIF, and v1.9 UI screenshots
+packaging/   Ready-to-submit winget manifests (SystemFix.ShakeCursor)
 build.ps1    Zero-dependency build & test script using built-in .NET Framework 4.8 csc.exe
 ```
 

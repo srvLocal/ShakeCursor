@@ -139,6 +139,7 @@ src/         Исходники на C# 5 (Raw Input, DIBSection-оверлей,
 installer/   Графический установщик и деинсталлятор со встроенным ShakeCursor.exe
 tests/       60 модульных тестов (жест, хоткеи, .ani, браузеры, пресеты, DIB-рендер)
 assets/      Баннер, демо-GIF и скриншоты интерфейса v1.9
+packaging/   Готовые манифесты для winget (SystemFix.ShakeCursor)
 build.ps1    Скрипт сборки и тестов на встроенном .NET Framework 4.8 csc.exe
 ```
 
